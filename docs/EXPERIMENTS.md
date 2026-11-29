@@ -330,10 +330,35 @@ The five clips are now used for these two model versions. Any later claim needs 
 
 
 
-## Experiment 4 (prepared, not run): add SH17 photos to training
+## Experiment 4: add SH17 photos to training (negative result, not adopted)
 
-- **Question:** do varied photos with helmets and vests fix the orange-vest and cap errors, without hurting the rest?
-- **One change:** training data only (`core` to `core_sh17`: same base data plus SH17 photos with a helmet or vest, train only). Model YOLO11n, 960, 100 epochs, batch 16, seed 42, as in `n_core_imgsz960`.
-- **Fixed before running:** val and test are unchanged. The decision rule uses new clips only, because the heldout_v2 clips are used up for earlier model versions. Image-level scores are reported but are not enough on their own to call it a win.
-- **Data notes:** `docs/DATASET_SH17.md`. Licence is non-commercial, so nothing from SH17 goes into the repository.
-- **Results:** not yet available.
+- **Question:** do varied photos with helmets and vests fix the orange-vest and cap errors seen on real clips?
+- **One change:** training data only. `core` (version `d1dc2ab4d1a9`) became `core_sh17` (version `3814ce79ab72`): the same data plus the SH17 photos that contain a helmet or vest, added to train only. Model YOLO11n, 960, 100 epochs, batch 16, seed 42, Kaggle T4, as in `n_core_imgsz960`. Val and test images are unchanged.
+- **What was added:** SH17 has only 528 photos with a helmet or vest, so all 528 were used (0 dropped as near-duplicates): 1,411 person, 927 helmet and 530 vest boxes. Train grew from 638 to 1,166 images. Data notes and licence (non-commercial): `docs/DATASET_SH17.md`.
+
+### Image scores (same val and test images as the base run, one seed each)
+
+| | n_core_imgsz960 | n_core_sh17_imgsz960 |
+|---|---|---|
+| Val mAP50 / mAP50-95 / recall | 0.953 / 0.755 / 0.922 | 0.943 / 0.744 / 0.888 |
+| Test mAP50-95 | 0.704 | 0.708 |
+| Test per class (person, helmet, vest, forklift) | 0.789, 0.728, 0.766, 0.531 | 0.803, 0.730, 0.770, 0.528 |
+
+Test is within 0.015 for every class, which is inside the spread between seeds. Val is 0.011 lower in mAP50-95 and 0.034 lower in recall: borderline against the 0.024 to 0.028 seed spread seen before, from one run. No gain, and no clear loss.
+
+### Look at the two clips that showed the problems (diagnostic only)
+
+Both clips are in heldout_v2, which is used up for claims, so this shows whether those specific errors changed. It is not evidence for a claim. Same pipeline settings as before.
+
+| Clip | YOLO11n | YOLO11s | With SH17 (n) |
+|---|---|---|---|
+| 12098511 (orange vests, workers look compliant) | 1 false no_vest | 1 false no_vest | **2 false no_vest** (tracks 1 and 3: vest "no" on all 500 frames) |
+| 18689366 (caps, scarves) | no_helmet + no_vest on the white-shirt worker; caps missed | no_vest on two people; white-shirt helmet and caps missed | no_helmet on track 2 and no_vest on tracks 1 and 2 (matches the incidents judged true earlier); caps still read as helmets (track 1: 65 frames "helmet yes", 232 unknown, never "no") |
+
+### Decision and reasons
+
+- Not adopted. YOLO11n (`n_core_imgsz960`) stays the working model.
+- The orange vest facing the camera was not fixed and the clip got one more false alarm. The caps were not fixed. The image scores did not move.
+- Likely reason (a hypothesis, not tested): SH17 holds only 530 vest boxes in total, and few of them match this case. More of the same kind of photo is not enough; the model needs examples of the specific case.
+- What would test it: labelled frames of the failing cases taken from the tuning clips (not the held-out clips), then new clips for the claim. This costs hand labelling time and is on the roadmap as optional.
+- Known costs of this experiment: SH17 has no forklift class, so forklifts in those photos are unlabelled; the licence is non-commercial, so weights from this run must not be published as a product.

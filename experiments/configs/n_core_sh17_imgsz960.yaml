@@ -1,0 +1,19 @@
+# Experiment 4. One change from n_core_imgsz960: SH17 photos with a helmet or vest added to TRAIN.
+# Experiment 2. One change from n_core_baseline: input size 640 -> 960.
+# Hypothesis (from error analysis on the validation split): most missed helmets and vests are
+# small objects (<1% of the image), so a larger input should raise their recall.
+name: n_core_sh17_imgsz960
+model: yolo11n.pt
+dataset:
+  profile: core_sh17
+  version: 3814ce79ab72
+train:
+  epochs: 100
+  imgsz: 960
+  batch: 16
+  patience: 30
+  workers: 2
+  seed: 42
+mlflow:
+  tracking_uri: sqlite:///mlflow.db
+  experiment: visionguard

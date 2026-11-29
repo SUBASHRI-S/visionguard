@@ -3,6 +3,8 @@
 ## Why we add it
 Real-footage tests showed two weaknesses of the model trained on Construction-PPE alone: an orange hi-vis vest worn facing the camera was read as "no vest", and a cap was read as a helmet. The base training set has only 638 images, so it has few examples of these cases. SH17 has 8,099 varied photos of people at work.
 
+**Result:** used once in Experiment 4, no gain, not adopted (`docs/EXPERIMENTS.md`). SH17 has only 528 photos with a helmet or vest, and all were used.
+
 ## Source and licence
 - SH17: Ahmad, H. M. and Rahimi, A., "SH17: A dataset for human safety and personal protective equipment detection in manufacturing industry", Journal of Safety Science and Resilience, 2024. DOI 10.1016/j.jnlssr.2024.09.002. Repository: https://github.com/ahmadmughees/SH17dataset. Kaggle copy: `mugheesahmad/sh17-dataset-for-ppe-detection`.
 - Licence: **CC BY-NC-SA 4.0**: attribution, non-commercial, share-alike. The authors say it is intended for educational and research use. The photos come from Pexels.
