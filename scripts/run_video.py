@@ -17,15 +17,14 @@ import yaml
 import cv2
 
 from incidents.store import IncidentStore
-from incidents.memory import MemoryConfig, MemoryConfigError, PPEMemory
-from incidents.temporal import IncidentConfigError, IncidentTracker, TemporalConfig
+from incidents.memory import MemoryConfigError
+from incidents.temporal import IncidentConfigError, TemporalConfig
 from pipeline.detector import DetectorError, YoloDetector
+from pipeline.factory import PipelineOptions, build_pipeline
 from pipeline.runner import VideoError, process_video
-from pipeline.video_pipeline import VideoPipeline
 from safety.config import SafetyConfigError
-from safety.engine import SafetyEngine
 from safety.zones import Zone, ZoneError
-from trackers import PersonTracker, TrackerConfig, TrackerConfigError
+from trackers import TrackerConfig, TrackerConfigError
 
 
 def load_yaml(path: Path | None) -> dict | None:
@@ -104,23 +103,24 @@ def main(argv: list[str] | None = None) -> int:
             temporal_cfg = TemporalConfig.from_seconds(
                 fps=probe_fps(args.video), frame_stride=args.stride,
                 open_after_seconds=args.open_after_seconds, close_after_seconds=args.close_after_seconds)
-        memory = PPEMemory(MemoryConfig(args.memory_seconds)) if args.memory_seconds > 0 else None
-        engine = SafetyEngine.from_config(safety_cfg)
+        options = PipelineOptions(
+            camera_id=args.camera_id or args.video.name, stride=args.stride,
+            open_after_seconds=args.open_after_seconds, close_after_seconds=args.close_after_seconds,
+            memory_seconds=args.memory_seconds, safety_config=safety_cfg,
+            tracker_config=load_yaml(args.tracker_config), zones=zones, work_area=work_area)
         print(f"model {weights}  inference size {imgsz}  conf {args.conf}  device {args.device}")
         detector = YoloDetector(weights, imgsz=imgsz, conf=args.conf, device=args.device)
+        pipeline = build_pipeline(detector, options=options, temporal=temporal_cfg)
     except (SafetyConfigError, IncidentConfigError, TrackerConfigError, ZoneError, DetectorError,
             MemoryConfigError, ValueError) as exc:
         raise SystemExit(f"cannot start: {exc}") from exc
 
-    camera_id = args.camera_id or args.video.name
-    pipeline = VideoPipeline(detector, engine, PersonTracker(tracker_cfg), IncidentTracker(temporal_cfg),
-                             camera_id=camera_id, zones=zones, work_area=work_area, memory=memory)
     out_dir = args.out / args.video.stem
     run_info = {
         "weights": str(weights), "imgsz": imgsz, "conf": args.conf, "device": args.device,
         "safety_config": safety_cfg or "defaults", "tracker_config": tracker_cfg.__dict__,
         "temporal_config": temporal_cfg.__dict__,
-        "memory_seconds": args.memory_seconds if memory else "off", "zones": [z.name for z in zones], "work_area": work_area.name if work_area else "whole frame",
+        "memory_seconds": args.memory_seconds if args.memory_seconds > 0 else "off", "zones": [z.name for z in zones], "work_area": work_area.name if work_area else "whole frame",
     }
     store = None
     if args.db:

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
 from backend import __version__
+from backend.api.analyses import router as analyses_router
 from backend.api.schemas import (Health, IncidentDetail, IncidentPage, Status, StatusUpdate, detail_from,
                                  summary_from)
 from backend.core.config import Settings
@@ -36,6 +37,7 @@ def require_api_key(request: Request, x_api_key: Annotated[str | None, Header()]
 
 public = APIRouter()
 api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
+api.include_router(analyses_router)  # same prefix and the same API-key check as every other endpoint
 
 
 def _utc(value: datetime | None) -> datetime | None:

@@ -12,24 +12,66 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend import __version__
 from backend.api.routes import api, public
-from backend.core.config import Settings
+from backend.core.config import Settings, SettingsError
 from incidents.store import IncidentStore
+from jobs.store import JobStore
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def _yolo_factory(settings: Settings):
+    def make():
+        from pipeline.detector import YoloDetector  # heavy: loaded on the first job, not at start-up
+
+        return YoloDetector(settings.weights, imgsz=settings.imgsz, conf=settings.conf, device=settings.device)
+
+    return make
+
+
+def _load_safety_config(path) -> dict | None:
+    import yaml
+
+    if not path.is_file():
+        raise SettingsError(f"VG_SAFETY_CONFIG {path} does not exist")
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def create_app(settings: Settings | None = None, *, detector_factory=None) -> FastAPI:
+    """``detector_factory`` (a function returning a detector) lets tests run analysis with a fake
+    model; in normal use the YOLO model is built from the VG_WEIGHTS setting."""
     settings = settings or Settings.from_env()
+    if settings.weights is not None and not settings.weights.is_file():
+        raise SettingsError(f"VG_WEIGHTS {settings.weights} does not exist")
     store = IncidentStore(settings.db_url)
     store.create_schema()          # idempotent; done here so a bare TestClient(app) works too
+    jobs = JobStore(store.engine)
+    jobs.create_schema()
+
+    worker = None
+    if settings.analysis_enabled or detector_factory is not None:
+        from jobs.worker import AnalysisWorker  # imports OpenCV: only when analysis is on
+
+        worker = AnalysisWorker(
+            incidents=store, jobs=jobs, detector_factory=detector_factory or _yolo_factory(settings),
+            uploads_root=settings.upload_root, outputs_root=settings.evidence_root,
+            safety_config=_load_safety_config(settings.safety_config) if settings.safety_config.is_file() else None,
+            keep_uploads=settings.keep_uploads,
+            run_info={"weights": settings.weights.name if settings.weights else "injected", "imgsz": settings.imgsz,
+                      "conf": settings.conf, "device": settings.device})
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if worker is not None:
+            worker.start()
         yield
+        if worker is not None:
+            worker.stop()
         store.dispose()
 
     app = FastAPI(title="VisionGuard API", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.store = store
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH"],
+    app.state.jobs = jobs
+    app.state.worker = worker
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH", "POST"],
                        allow_headers=["X-API-Key", "Content-Type"])
     app.include_router(public)
     app.include_router(api)

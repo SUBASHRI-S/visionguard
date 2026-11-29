@@ -1,0 +1,98 @@
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parent))
+from test_analyses import Scripted, make_video  # noqa: E402
+
+from incidents.store import IncidentStore
+from incidents.temporal import TemporalConfig
+from pipeline.factory import PipelineOptions, build_pipeline
+from safety.zones import Zone
+
+
+def test_options_are_validated():
+    with pytest.raises(ValueError):
+        PipelineOptions(camera_id="")
+    with pytest.raises(ValueError):
+        PipelineOptions(camera_id="c", stride=0)
+    with pytest.raises(ValueError):
+        PipelineOptions(camera_id="c", memory_seconds=-1)
+
+
+def test_seconds_become_frames_using_the_video_fps_and_stride():
+    pipeline = build_pipeline(Scripted(), fps=20.0, options=PipelineOptions(
+        camera_id="c", stride=2, open_after_seconds=3.0, close_after_seconds=2.0))
+    # 3 s at 20 fps with every 2nd frame processed = 30 processed frames
+    assert pipeline.incidents.config.open_after_frames == 30
+    assert pipeline.incidents.config.close_after_frames == 20
+
+
+def test_fps_is_needed_unless_timing_is_given_in_frames():
+    options = PipelineOptions(camera_id="c")
+    with pytest.raises(ValueError):
+        build_pipeline(Scripted(), options=options)
+    explicit = TemporalConfig(open_after_frames=5, close_after_frames=4, track_lost_seconds=1.0)
+    assert build_pipeline(Scripted(), options=options, temporal=explicit).incidents.config is explicit
+
+
+def test_memory_zones_and_work_area_are_wired_in():
+    square = Zone.from_dict({"name": "area", "polygon": [[0, 0], [1, 0], [1, 1], [0, 1]]})
+    on = build_pipeline(Scripted(), fps=10, options=PipelineOptions(camera_id="c", zones=[square], work_area=square))
+    assert on.memory is not None and on.work_area is square and on.zones == (square,)
+    off = build_pipeline(Scripted(), fps=10, options=PipelineOptions(camera_id="c", memory_seconds=0))
+    assert off.memory is None
+
+
+def test_safety_config_reaches_the_engine():
+    pipeline = build_pipeline(Scripted(), fps=10, options=PipelineOptions(
+        camera_id="c", safety_config={"ppe": {"helmet_min_confidence": 0.7, "reference_height_px": 360}}))
+    assert pipeline.engine.ppe_config.helmet_min_confidence == 0.7
+    assert pipeline.engine.ppe_config.reference_height_px == 360
+
+
+def test_close_run_ends_only_active_incidents_of_that_run(tmp_path):
+    from test_api import transition
+
+    store = IncidentStore(f"sqlite:///{tmp_path / 's.db'}")
+    store.create_schema()
+    a = store.record_transition(transition(track=1), run_id="r1")
+    b = store.record_transition(transition(rule="no_vest", track=2), run_id="r1")
+    store.record_transition(transition("closed", rule="no_vest", track=2, ts=8, reason="cleared"), run_id="r1")
+    other = store.record_transition(transition(track=3), run_id="r2")
+    assert store.close_run("r1", reason="analysis_cancelled") == 1  # only incident a was still active
+    first, second, third = store.get(a), store.get(b), store.get(other)
+    assert (first.active, first.end_reason) == (False, "analysis_cancelled")
+    assert second.end_reason == "cleared"  # an incident that ended normally is left alone
+    assert third.active is True
+    assert store.close_run("r1", reason="again") == 0
+    with pytest.raises(ValueError):
+        store.close_run("", reason="x")
+
+
+def test_command_line_script_still_runs_through_the_factory(tmp_path, monkeypatch):
+    import scripts.run_video as cli
+
+    monkeypatch.setattr(cli, "YoloDetector", lambda weights, imgsz, conf, device: Scripted())
+    video = make_video(tmp_path / "clip.mp4")
+    out, db = tmp_path / "out", f"sqlite:///{tmp_path / 'cli.db'}"
+    code = cli.main([str(video), "--imgsz", "960", "--out", str(out), "--no-video", "--db", db,
+                     "--run-id", "cli-run", "--camera-id", "gate"])
+    assert code in (0, None)
+    summary = json.loads((out / "clip" / "summary.json").read_text())
+    assert len(summary["incidents"]) == 1 and summary["incidents"][0]["rule_id"] == "no_helmet"
+    assert summary["safety_config"]["ppe"]["reference_height_px"] == 360
+    stored, total = IncidentStore(db).list_incidents(run_id="cli-run")
+    assert total == 1 and stored[0].camera_id == "gate"
+
+
+def test_command_line_script_reports_bad_settings_cleanly(tmp_path, monkeypatch):
+    import scripts.run_video as cli
+
+    monkeypatch.setattr(cli, "YoloDetector", lambda weights, imgsz, conf, device: Scripted())
+    video = make_video(tmp_path / "clip.mp4", frames=10)
+    with pytest.raises(SystemExit) as caught:
+        cli.main([str(video), "--imgsz", "960", "--out", str(tmp_path / "o"), "--stride", "0"])
+    assert "cannot start" in str(caught.value)

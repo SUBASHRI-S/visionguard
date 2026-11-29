@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir -r requirements-backend.txt
 COPY backend ./backend
 COPY incidents ./incidents
 COPY safety ./safety
+COPY jobs ./jobs
 
 RUN useradd --create-home --uid 10001 vg && mkdir -p /app/outputs && chown vg /app/outputs
 USER vg

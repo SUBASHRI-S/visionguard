@@ -83,3 +83,47 @@ def detail_from(record: IncidentRecord) -> IncidentDetail:
                 for e in record.evidence]
     return IncidentDetail(**base, details=record.details, history=[HistoryEntry(**h) for h in record.history],
                           evidence=evidence)
+
+
+# ------------------------------------------------------------------ video analysis
+
+JobStatusName = Literal["queued", "running", "succeeded", "failed", "cancelled"]
+
+
+class AnalysisJob(BaseModel):
+    id: str
+    original_name: str
+    camera_id: str
+    status: JobStatusName
+    progress: float | None
+    frames_done: int
+    frames_total: int
+    error: str | None
+    options: dict[str, Any]
+    summary: dict[str, Any] | None
+    cancel_requested: bool
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    incidents_url: str
+    video_url: str | None
+
+
+class AnalysisPage(BaseModel):
+    items: list[AnalysisJob]
+    total: int
+    limit: int
+    offset: int
+
+
+class ModelInfo(BaseModel):
+    enabled: bool
+    weights_name: str | None = None
+    weights_sha256: str | None = None
+    imgsz: int | None = None
+    conf: float | None = None
+    device: str | None = None
+    classes: list[str] | None = None
+    max_upload_mb: int | None = None
+    max_video_seconds: float | None = None
+    allowed_extensions: list[str] | None = None

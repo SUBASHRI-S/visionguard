@@ -63,6 +63,18 @@ Open http://127.0.0.1:8000/docs for the interactive API page. Settings are envir
 `VG_API_KEY` (optional; if set, send it as the `X-API-Key` header on `/api` calls) and
 `VG_CORS_ORIGINS` (browser addresses allowed to call the API).
 
+### Analyse a video through the API
+
+Set `VG_WEIGHTS` to turn on video analysis (it needs the full environment: `requirements.txt`, not only the backend file):
+
+```powershell
+$env:VG_WEIGHTS = "runs/n_core_imgsz960/weights/best.pt"
+python -m uvicorn backend.main:create_app --factory --port 8000
+```
+
+`POST /api/v1/analyses` takes a video file (`.mp4 .m4v .mov .avi .mkv .webm`, 200 MB and 10 minutes by default) and returns a job id at once. One job runs at a time in the background; `GET /api/v1/analyses/{id}` shows progress, `POST /api/v1/analyses/{id}/cancel` stops it, and when it succeeds the incidents are listed at `GET /api/v1/incidents?run_id={id}` and the annotated video is at `/api/v1/analyses/{id}/video`. The uploaded source video is deleted when the job ends (`VG_KEEP_UPLOADS=true` keeps it). Optional form fields: `camera_id`, `stride`, `max_seconds`, `open_after_seconds`, `close_after_seconds`, `memory_seconds`, `work_area` and `zones` (polygons as fractions of the frame). `GET /api/v1/model` shows the weights fingerprint and limits. Without `VG_WEIGHTS` these endpoints answer 503 and the rest of the API works as before.
+Other settings: `VG_IMGSZ` (960), `VG_CONF` (0.35), `VG_DEVICE` (cpu), `VG_SAFETY_CONFIG`, `VG_UPLOAD_ROOT`, `VG_MAX_UPLOAD_MB`, `VG_MAX_VIDEO_SECONDS`.
+
 ## Run the dashboard
 
 Needs Node 20.19+ or 22.12+. With the API running (previous section), in a second terminal:

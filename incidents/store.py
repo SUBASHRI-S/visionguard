@@ -239,6 +239,23 @@ class IncidentStore:
             row.updated_at = _utcnow()
             return row.id
 
+    def close_run(self, run_id: str, *, reason: str) -> int:
+        """End every incident of a run that is still active (used when an analysis is cancelled or
+        fails part-way, so nothing is left looking as if it were still going on). Returns how many."""
+        if not run_id or not reason:
+            raise ValueError("run_id and reason must not be empty")
+        with self._session() as session, session.begin():
+            rows = session.scalars(select(IncidentRow).where(
+                IncidentRow.run_id == run_id, IncidentRow.active.is_(True))).all()
+            for row in rows:
+                row.active = False
+                row.end_reason = reason[:30]
+                row.ended_s = row.last_violation_s if row.last_violation_s is not None else (
+                    row.opened_s if row.opened_s is not None else row.started_s)
+                row.events.append(IncidentEventRow(kind="ended", note=reason))
+                row.updated_at = _utcnow()
+            return len(rows)
+
     # ---- human review
 
     def set_status(self, incident_id: int, new_status: str, *, actor: str, note: str = "") -> IncidentRecord:
