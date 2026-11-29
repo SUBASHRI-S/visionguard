@@ -1,4 +1,14 @@
-import type { Filters, IncidentDetail, IncidentPage, Stats, Status } from "./types";
+import type {
+  AnalysisJob,
+  AnalysisOptions,
+  AnalysisPage,
+  Filters,
+  IncidentDetail,
+  IncidentPage,
+  ModelInfo,
+  Stats,
+  Status,
+} from "./types";
 
 export interface ApiSettings {
   baseUrl: string;
@@ -10,7 +20,17 @@ const STORAGE_KEY = "visionguard.api";
 
 export class ApiError extends Error {
   constructor(
-    public kind: "network" | "unauthorized" | "not_found" | "conflict" | "invalid" | "server",
+    public kind:
+      | "network"
+      | "unauthorized"
+      | "not_found"
+      | "conflict"
+      | "invalid"
+      | "unavailable"
+      | "too_large"
+      | "unsupported"
+      | "aborted"
+      | "server",
     message: string,
     public status = 0,
   ) {
@@ -65,11 +85,64 @@ async function request<T>(settings: ApiSettings, target: string, init: RequestIn
   } catch {
     /* not JSON */
   }
-  if (response.status === 401) throw new ApiError("unauthorized", "The API needs a key. Add it in Settings.", 401);
-  if (response.status === 404) throw new ApiError("not_found", detail || "Not found.", 404);
-  if (response.status === 409) throw new ApiError("conflict", detail || "That change isn't allowed.", 409);
-  if (response.status === 422) throw new ApiError("invalid", detail || "The request was not valid.", 422);
-  throw new ApiError("server", "The API reported a problem. Check its log.", response.status);
+  throw errorFor(response.status, detail);
+}
+
+/** One place that turns an HTTP status into a message a person can act on. */
+export function errorFor(status: number, detail: string): ApiError {
+  if (status === 401) return new ApiError("unauthorized", "The API needs a key. Add it in Settings.", 401);
+  if (status === 404) return new ApiError("not_found", detail || "Not found.", 404);
+  if (status === 409) return new ApiError("conflict", detail || "That change isn't allowed.", 409);
+  if (status === 413) return new ApiError("too_large", detail || "That file is too large.", 413);
+  if (status === 415) return new ApiError("unsupported", detail || "That file type isn't supported.", 415);
+  if (status === 422 || status === 400) return new ApiError("invalid", detail || "The request was not valid.", status);
+  if (status === 503) return new ApiError("unavailable", detail || "That feature isn't available on this server.", 503);
+  return new ApiError("server", "The API reported a problem. Check its log.", status);
+}
+
+/**
+ * Upload a video with progress. `fetch` cannot report upload progress, so this uses XMLHttpRequest.
+ * `onProgress` gets 0 to 1. Aborting the signal cancels the upload and rejects with kind "aborted".
+ */
+export function uploadAnalysis(
+  settings: ApiSettings,
+  file: File,
+  options: AnalysisOptions,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<AnalysisJob> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url(settings, "/api/v1/analyses"));
+    if (settings.apiKey) xhr.setRequestHeader("X-API-Key", settings.apiKey);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+    };
+    xhr.onload = () => {
+      let body: { detail?: unknown } & Partial<AnalysisJob> = {};
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as AnalysisJob);
+      else reject(errorFor(xhr.status, typeof body.detail === "string" ? body.detail : ""));
+    };
+    xhr.onerror = () => reject(new ApiError("network", `Can't reach the API at ${settings.baseUrl}.`));
+    xhr.onabort = () => reject(new ApiError("aborted", "Upload cancelled."));
+    if (signal) {
+      if (signal.aborted) return reject(new ApiError("aborted", "Upload cancelled."));
+      signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    }
+    const form = new FormData();
+    form.append("file", file);
+    form.append("camera_id", options.camera_id);
+    form.append("stride", String(options.stride));
+    form.append("open_after_seconds", String(options.open_after_seconds));
+    form.append("close_after_seconds", String(options.close_after_seconds));
+    form.append("memory_seconds", String(options.memory_seconds));
+    xhr.send(form);
+  });
 }
 
 export const api = {
@@ -92,6 +165,29 @@ export const api = {
   },
   stats(settings: ApiSettings, days = 14): Promise<Stats> {
     return request(settings, url(settings, "/api/v1/stats", { days }), { headers: headers(settings) });
+  },
+  modelInfo(settings: ApiSettings): Promise<ModelInfo> {
+    return request(settings, url(settings, "/api/v1/model"), { headers: headers(settings) });
+  },
+  listAnalyses(settings: ApiSettings, limit = 20): Promise<AnalysisPage> {
+    return request(settings, url(settings, "/api/v1/analyses", { limit }), { headers: headers(settings) });
+  },
+  cancelAnalysis(settings: ApiSettings, id: string): Promise<AnalysisJob> {
+    return request(settings, url(settings, `/api/v1/analyses/${id}/cancel`), { method: "POST", headers: headers(settings) });
+  },
+  incidentsForRun(settings: ApiSettings, runId: string, limit = 100): Promise<IncidentPage> {
+    return request(settings, url(settings, "/api/v1/incidents", { run_id: runId, limit }), { headers: headers(settings) });
+  },
+  /** The annotated video also needs the key, so it is fetched as data and saved from the page. */
+  async videoBlob(settings: ApiSettings, videoUrl: string): Promise<Blob> {
+    let response: Response;
+    try {
+      response = await fetch(url(settings, videoUrl), { headers: headers(settings) });
+    } catch {
+      throw new ApiError("network", `Can't reach the API at ${settings.baseUrl}.`);
+    }
+    if (!response.ok) throw new ApiError(response.status === 401 ? "unauthorized" : "not_found", "Video not available.", response.status);
+    return response.blob();
   },
   /** Pictures need the API key too, and an <img> tag cannot send headers, so fetch them as data. */
   async evidenceBlob(settings: ApiSettings, evidenceUrl: string): Promise<Blob> {

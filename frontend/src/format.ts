@@ -1,5 +1,5 @@
 import transitions from "./statusTransitions.json";
-import type { IncidentSummary, Status } from "./types";
+import type { AnalysisJob, IncidentSummary, JobStatus, ModelInfo, Status } from "./types";
 
 /** What a reviewer can do next from each state. The API checks the same table (see the contract test). */
 export const NEXT_STATUSES = transitions as Record<Status, Status[]>;
@@ -65,4 +65,48 @@ export function queueSentence(active: number, needsReview: number): string {
   const now = active === 0 ? "No violations happening now." : active === 1 ? "1 violation happening now." : `${active} violations happening now.`;
   const waiting = needsReview === 0 ? "Nothing is waiting for review." : needsReview === 1 ? "1 incident is waiting for review." : `${needsReview} incidents are waiting for review.`;
   return `${now} ${waiting}`;
+}
+
+export const JOB_LABEL: Record<JobStatus, string> = {
+  queued: "Waiting",
+  running: "Analysing",
+  succeeded: "Done",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+export function jobIsActive(job: Pick<AnalysisJob, "status">): boolean {
+  return job.status === "queued" || job.status === "running";
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Why this file cannot be uploaded, or null if it looks fine. The API checks again; this saves a wasted upload. */
+export function fileProblem(file: { name: string; size: number }, model: ModelInfo): string | null {
+  const allowed = model.allowed_extensions ?? [];
+  const dot = file.name.lastIndexOf(".");
+  const extension = dot >= 0 ? file.name.slice(dot).toLowerCase() : "";
+  if (allowed.length > 0 && !allowed.includes(extension)) return `Use a video file (${allowed.join(", ")}).`;
+  if (file.size === 0) return "That file is empty.";
+  const limit = (model.max_upload_mb ?? 0) * 1024 * 1024;
+  if (limit > 0 && file.size > limit) return `That file is ${formatBytes(file.size)}. The limit is ${model.max_upload_mb} MB.`;
+  return null;
+}
+
+export function percent(progress: number | null): string {
+  return progress === null ? "" : `${Math.round(progress * 100)}%`;
+}
+
+/** One sentence about a finished analysis. */
+export function resultSentence(job: AnalysisJob): string {
+  const s = job.summary;
+  if (!s) return "";
+  const incidents = s.incidents === 0 ? "No violations found" : s.incidents === 1 ? "1 violation found" : `${s.incidents} violations found`;
+  const people = s.tracks === 1 ? "1 person followed" : `${s.tracks} people followed`;
+  const rate = s.wall_seconds > 0 ? ` (${(s.frames_processed / s.wall_seconds).toFixed(1)} frames per second)` : "";
+  return `${incidents}, ${people}. ${s.frames_processed} frames analysed in ${duration(s.wall_seconds)}${rate}.`;
 }

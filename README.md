@@ -88,6 +88,8 @@ npm run dev
 
 Open http://localhost:5173. The list on the left is the review queue; pick an incident to see where it sits on the video timeline, its saved pictures and its history, and to acknowledge it, resolve it or mark it as a false alarm (your name is recorded). **Connection** sets the API address and key. Start the API from the repository root: saved picture paths are relative to where the video run was started.
 
+The **Analyse** page uploads a video to the API, shows the analysis progress, lets you cancel it, lists the violations it found (each links to the normal review page) and downloads the annotated video. It needs the API started with `VG_WEIGHTS` (see above); without it the page says how to switch analysis on.
+
 ## Run everything with Docker
 
 ```powershell

@@ -232,17 +232,21 @@ def get_annotated_video(job_id: str, worker=Depends(get_worker), jobs: JobStore 
 
 @router.get("/model", response_model=ModelInfo)
 def model_info(request: Request, settings: Settings = Depends(get_settings)) -> ModelInfo:
-    if not settings.analysis_enabled:
-        return ModelInfo(enabled=bool(getattr(request.app.state, "worker", None)))
+    if getattr(request.app.state, "worker", None) is None:
+        return ModelInfo(enabled=False)
+    # Limits are reported whenever analysis is on, so a client can check a file before uploading it.
+    info = ModelInfo(
+        enabled=True, max_upload_mb=settings.max_upload_mb, max_video_seconds=settings.max_video_seconds,
+        allowed_extensions=list(ALLOWED_EXTENSIONS), classes=list(CLASSES))
+    if settings.weights is None:  # a detector supplied by code (tests, embedding): no file to describe
+        return info
     cached = getattr(request.app.state, "weights_sha256", None)
     if cached is None:
         digest = hashlib.sha256()
-        with settings.weights.open("rb") as handle:  # type: ignore[union-attr]
+        with settings.weights.open("rb") as handle:
             for block in iter(lambda: handle.read(CHUNK), b""):
                 digest.update(block)
         cached = request.app.state.weights_sha256 = digest.hexdigest()
-    return ModelInfo(
-        enabled=True, weights_name=settings.weights.name, weights_sha256=cached,  # type: ignore[union-attr]
-        imgsz=settings.imgsz, conf=settings.conf, device=settings.device, classes=list(CLASSES),
-        max_upload_mb=settings.max_upload_mb, max_video_seconds=settings.max_video_seconds,
-        allowed_extensions=list(ALLOWED_EXTENSIONS))
+    return info.model_copy(update={
+        "weights_name": settings.weights.name, "weights_sha256": cached, "imgsz": settings.imgsz,
+        "conf": settings.conf, "device": settings.device})

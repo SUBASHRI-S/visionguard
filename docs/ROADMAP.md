@@ -30,7 +30,7 @@ Last updated 2026-11-27. "Done" means built **and** tested as described in `docs
 5. **Operator and proximity handling.** The operator was recognised on only 24 of 121 frames in the forklift clip, and the 3 s wait can hide short real violations. Track ids also split after occlusion; an appearance-based re-identification step is one option.
 6. **Reconcile `inference/detector.py` with `pipeline/detector.py`.** Two detector wrappers exist; keep one. `tests/test_detector.py` uses the old one.
 7. **API completion.** Done: video analysis jobs with upload limits, progress, cancel, annotated video and model information (D20, 57 tests); the command line and the API share one pipeline factory. Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates (WebSocket), per-user login (JWT) instead of a shared key, rate limiting, PostgreSQL with Alembic migrations, analysis support in the Docker images.
-8. **Dashboard completion.** Live view, zone drawing, camera and rules pages, a login screen.
+8. **Dashboard completion.** Done: the Analyse page (upload, progress, cancel, violations, download; 38 tests plus a real-browser check). Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages, a login screen.
 9. **Alerts.** Notification when an incident opens (e-mail or webhook), with a quiet-hours and repeat limit.
 10. **Operations.** Evidence retention with automatic deletion, optional face blurring on saved pictures, structured logs, a deployment guide, publishing the images.
 11. **Project polish.** Repository description, topics and licence file, a short demo video or GIF, a README section with the honest results table, `docs/KAGGLE_TRAINING.md` brought up to date.

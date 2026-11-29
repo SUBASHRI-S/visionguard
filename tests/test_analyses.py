@@ -412,3 +412,12 @@ def test_job_id_pattern_is_checked_even_when_the_row_exists(client):
     # somehow exists in the database is still refused. Only the pattern check can stop this one.
     client.app.state.jobs.create("not-hex-id", original_name="x.mp4", camera_id="c", options={})
     assert client.get("/api/v1/analyses/not-hex-id").status_code == 404
+
+
+def test_model_info_reports_limits_even_without_a_weights_file(client):
+    # a detector supplied by code has no weights file, but a client still needs the limits
+    info = client.get("/api/v1/model").json()
+    assert info["enabled"] is True
+    assert info["weights_name"] is None and info["weights_sha256"] is None
+    assert info["max_upload_mb"] == 200 and info["max_video_seconds"] == 600
+    assert ".mp4" in info["allowed_extensions"] and info["classes"] == ["person", "helmet", "vest", "forklift"]
