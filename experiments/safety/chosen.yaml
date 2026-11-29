@@ -1,5 +1,14 @@
 # Safety settings chosen on the VALIDATION split (see docs/EXPERIMENTS.md, "Safety stage").
 # Only values that were actually swept are changed from the placeholder defaults.
 # Everything else in safety/config.py is still an untuned placeholder.
+#
+# reference_height_px: the pixel thresholds (minimum person height, edge margins) were set while
+# looking at clips shrunk to 640 x 360. They are scaled to the real frame height, so the same
+# video gives the same answer at 360p, 720p or 1080p. See tests/test_resolution_scaling.py.
 ppe:
   helmet_min_confidence: 0.60
+  reference_height_px: 360
+zone:
+  reference_height_px: 360
+proximity:
+  reference_height_px: 360

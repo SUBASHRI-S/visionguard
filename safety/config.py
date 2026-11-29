@@ -7,6 +7,27 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 
+def scaled_px(value: float, frame_height: int, reference_height_px: float | None) -> float:
+    """Scale a pixel threshold to the size of the frame being judged.
+
+    Pixel thresholds only mean something at one resolution. If ``reference_height_px`` is given,
+    ``value`` is read as "this many pixels in a frame that tall" and is scaled by
+    ``frame_height / reference_height_px``. ``None`` keeps the value as plain pixels.
+    """
+    if reference_height_px is None:
+        return value
+    return value * frame_height / reference_height_px
+
+
+def _check_reference(reference_height_px: Any, errors: list[str]) -> None:
+    if reference_height_px is None:
+        return
+    if isinstance(reference_height_px, bool) or not isinstance(reference_height_px, (int, float)):
+        errors.append("reference_height_px must be a number or null")
+    elif not 16 <= reference_height_px <= 10000:
+        errors.append("reference_height_px must be between 16 and 10000")
+
+
 class SafetyConfigError(ValueError):
     """Raised when a safety configuration is invalid. ``errors`` lists every problem."""
 
@@ -30,6 +51,9 @@ class PPEConfig:
     operator_containment: float = 0.7    # share of a person inside a forklift box to call them operator
     helmet_min_confidence: float = 0.0   # matched helmet weaker than this -> 'unknown' (0 = off)
     vest_min_confidence: float = 0.0     # same for vests
+    # None: the *_px values are plain pixels. A number: they were set for a frame this tall and are
+    # scaled to the frame being judged, so the same video gives the same answer at any resolution.
+    reference_height_px: float | None = None
 
     def __post_init__(self) -> None:
         errors: list[str] = []
@@ -50,6 +74,7 @@ class PPEConfig:
             unit(name)
         unit("min_person_height_px", 0.0, 10000.0)
         unit("edge_margin_px", 0.0, 1000.0)
+        _check_reference(self.reference_height_px, errors)
         if not errors:
             if self.head_region_fraction <= 0:
                 errors.append("head_region_fraction must be above 0")
@@ -71,6 +96,13 @@ class PPEConfig:
         if extra:
             raise SafetyConfigError([f"unknown ppe key(s) {extra}"])
         return cls(**data)
+
+
+def _check_reference_or_raise(reference_height_px: Any) -> None:
+    errors: list[str] = []
+    _check_reference(reference_height_px, errors)
+    if errors:
+        raise SafetyConfigError(errors)
 
 
 def _check_ranges(obj: object, ranges: dict[str, tuple[float, float]]) -> None:
@@ -101,9 +133,11 @@ class ZoneConfig:
 
     min_person_confidence: float = 0.40
     edge_margin_px: float = 5.0  # feet this close to the bottom edge may be cut off
+    reference_height_px: float | None = None  # see PPEConfig
 
     def __post_init__(self) -> None:
         _check_ranges(self, {"min_person_confidence": (0, 1), "edge_margin_px": (0, 1000)})
+        _check_reference_or_raise(self.reference_height_px)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> "ZoneConfig":
@@ -118,8 +152,10 @@ class ProximityConfig:
     min_person_confidence: float = 0.40
     min_person_height_px: float = 80.0  # dividing by a tiny height makes the ratio noise
     edge_margin_px: float = 5.0
+    reference_height_px: float | None = None  # see PPEConfig
 
     def __post_init__(self) -> None:
+        _check_reference_or_raise(self.reference_height_px)
         _check_ranges(
             self,
             {

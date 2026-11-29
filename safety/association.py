@@ -10,7 +10,7 @@ helmet at the person's head. Three answers are possible, and only 'no' can raise
 Positive evidence wins: a matched helmet is 'yes' even for a small person, unless the match is
 weaker than the configured minimum confidence, in which case the answer is 'unknown'.
 """
-from safety.config import PPEConfig
+from safety.config import PPEConfig, scaled_px
 from safety.contracts import FORKLIFT, HELMET, PERSON, VEST, Box, Detection, PPEStatus
 
 
@@ -121,6 +121,8 @@ def associate(
     vests = [d for d in detections if d.class_name == VEST]
     forklifts = [d for d in detections if d.class_name == FORKLIFT]
     person_boxes = [p.box for p in persons]
+    min_height = scaled_px(config.min_person_height_px, frame_height, config.reference_height_px)
+    edge_margin = scaled_px(config.edge_margin_px, frame_height, config.reference_height_px)
 
     helmet_of, vest_of = match_ppe(persons, helmets, vests, config)
 
@@ -130,16 +132,16 @@ def associate(
         general: list[str] = []
         if person.confidence < config.min_person_confidence:
             general.append("person confidence too low")
-        if box.height < config.min_person_height_px:
+        if box.height < min_height:
             general.append("person too small to judge")
         if _occlusion(index, person_boxes) > config.max_occlusion:
             general.append("person mostly hidden by another person")
 
         helmet_reasons = list(general)
-        if box.y1 <= config.edge_margin_px:
+        if box.y1 <= edge_margin:
             helmet_reasons.append("head may be cut off by the top of the frame")
         vest_reasons = list(general)
-        if box.x1 <= config.edge_margin_px or box.x2 >= frame_width - config.edge_margin_px:
+        if box.x1 <= edge_margin or box.x2 >= frame_width - edge_margin:
             vest_reasons.append("torso may be cut off by the side of the frame")
 
         if index in helmet_of:
