@@ -372,5 +372,22 @@ Both clips are in heldout_v2, which is used up for claims, so this shows whether
 - **Not the cause (tried, kept because they are correct, but they did not change this clip):** the tracker's memory counted in frames instead of seconds (now rescaled by the frame rate, D21), and weak person detections being thrown away before tracking (now kept for the tracker, D22). The result stayed at 42 people.
 - **Same weakness as before:** clip 18689366 (upper bodies behind a wall) already had the white-shirt worker's missing helmet unreported. This is a model-data gap: the training photos show mostly whole bodies.
 - **Evidence that a general person model does not have the gap:** on the same clip a COCO-trained YOLO11n boxes the mason as a short upper-body box (34 % wide, 27 % tall) at confidence 0.89 and 0.66 in the frames where the trained model has nothing. This was measured in a sandbox with the person model only; helmets and vests were not available there.
-- **Change made (D23):** `VG_PERSON_WEIGHTS` / `--person-weights` take people from a general model and helmets and vests from the trained one. It is off by default.
-- **Not yet measured:** whether it opens the expected violations on this clip with the real helmet and vest model, and whether it changes the three held-out clips in either direction. Until that comparison is run, the default stays the trained model's own people.
+- **Change made (D23):** `VG_PERSON_WEIGHTS` / `--person-weights` take people from a general model (YOLO11s, COCO-trained) and helmets and vests from the trained one.
+
+### Person model vs the trained model's own people, on the five held-out clips (2026-11-30)
+
+Same settings as the v2 comparison above (conf 0.35, `chosen.yaml`, open after 3 s, close after 2 s, memory 5 s, every frame). Incident lists are from the run; the judging below is from annotated frames of three clips (640 px wide) and the earlier notes. These clips were already used for the YOLO11n vs YOLO11s decision, so this is a second look at the same set, not a fresh test.
+
+| Clip | Trained model's own people (judged earlier) | With the person model | Judgement of the difference |
+|---|---|---|---|
+| 154950 | 4 incidents, all true | 4: no_helmet x2, no_vest, forklift_proximity | same set; not re-judged by eye |
+| 12098511 | 1 (false no_vest, orange vest) | 1 no_vest at 3.0 s | same rule and time, so very likely the same known false alarm; not re-judged by eye |
+| 13715751 | 2 true; 2 missed (orange-shirt worker) | 3: adds **no_helmet on the orange-shirt worker (true, bare head)** | one miss fixed; the shirt-is-not-a-vest miss remains |
+| 14493704 | 1 true; no_helmet on the man in the wide-brim hat missed | 2: adds **no_helmet on that man (true: hat, not a helmet)** | one miss fixed; caps still read as helmets on two other men |
+| 18689366 | 2 true; 2 caps read as helmets | 5: the same plus no_helmet and no_vest on the white-shirt worker again under a new track id (#14; he was #2 earlier) | the extra two are true violations raised twice (id change), not new people; caps still read as helmets |
+
+- **Clear-cut errors (false alarms plus visible violations not raised):** 7 with the trained model's own people, 5 with the person model (154950: 1, 12098511: 1, 13715751: 1, 14493704: 0 of the hat case, 18689366: 2). Rough count from 640 px frames; unchanged weaknesses (caps as helmets, orange vest) are still in it.
+- **New cost:** a violation can be reported twice for one person when their track id changes (18689366). The tracker still loses people who leave and re-enter the picture.
+- **Speed:** about 242 ms per frame for detection on CPU with both models (the trained model alone was about 172 ms on a larger frame in the earlier run; not a controlled benchmark).
+- **Masonry clip:** 1 no_helmet incident on the mason from 3.5 s to the end, one continuous track (559 frames), vest "yes" on all frames. Before: none.
+- **Decision:** the person model is now the default (D23). Switch it off with `VG_PERSON_WEIGHTS=off` or `--person-weights none`. Open: the duplicate-episode problem, caps read as helmets, and the orange shirt/vest cases.

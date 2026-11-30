@@ -78,7 +78,7 @@ def test_command_line_script_still_runs_through_the_factory(tmp_path, monkeypatc
     monkeypatch.setattr(cli, "YoloDetector", lambda weights, imgsz, conf, device: Scripted())
     video = make_video(tmp_path / "clip.mp4")
     out, db = tmp_path / "out", f"sqlite:///{tmp_path / 'cli.db'}"
-    code = cli.main([str(video), "--imgsz", "960", "--out", str(out), "--no-video", "--db", db,
+    code = cli.main([str(video), "--imgsz", "960", "--person-weights", "none", "--out", str(out), "--no-video", "--db", db,
                      "--run-id", "cli-run", "--camera-id", "gate"])
     assert code in (0, None)
     summary = json.loads((out / "clip" / "summary.json").read_text())
@@ -94,7 +94,7 @@ def test_command_line_script_reports_bad_settings_cleanly(tmp_path, monkeypatch)
     monkeypatch.setattr(cli, "YoloDetector", lambda weights, imgsz, conf, device: Scripted())
     video = make_video(tmp_path / "clip.mp4", frames=10)
     with pytest.raises(SystemExit) as caught:
-        cli.main([str(video), "--imgsz", "960", "--out", str(tmp_path / "o"), "--stride", "0"])
+        cli.main([str(video), "--imgsz", "960", "--person-weights", "none", "--out", str(tmp_path / "o"), "--stride", "0"])
     assert "cannot start" in str(caught.value)
 
 
@@ -147,4 +147,40 @@ def test_person_weights_setting_is_validated(tmp_path):
     assert Settings.from_env({"VG_PERSON_WEIGHTS": str(weights)}).person_weights == str(weights)
     with pytest.raises(SettingsError):
         Settings.from_env({"VG_PERSON_WEIGHTS": "downloads/unknown.pt"})
-    assert Settings().person_weights is None
+    assert Settings().person_weights == "yolo11s.pt"  # on by default (Finding 5)
+    for off in ("off", "NONE", "same"):
+        assert Settings.from_env({"VG_PERSON_WEIGHTS": off}).person_weights is None
+    assert Settings.from_env({}).person_weights == "yolo11s.pt"
+
+
+def test_cli_builds_a_combined_detector_by_default(tmp_path, monkeypatch):
+    """Without --person-weights the people come from the general model (Finding 5)."""
+    import scripts.run_video as cli
+    from pipeline.detector import CombinedDetector
+
+    built = {}
+
+    class Fake:
+        def __init__(self, *a, **k):
+            built.setdefault("made", []).append((type(self).__name__, a, k))
+
+        def detect(self, frame):
+            return []
+
+    class FakePerson(Fake):
+        pass
+
+    monkeypatch.setattr(cli, "YoloDetector", Fake)
+    monkeypatch.setattr(cli, "YoloPersonDetector", FakePerson)
+    seen = {}
+    monkeypatch.setattr(cli, "build_pipeline", lambda detector, **k: seen.setdefault("detector", detector) and (_ for _ in ()).throw(SystemExit(0)))
+    weights = tmp_path / "best.pt"
+    weights.write_bytes(b"x")
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x")
+    monkeypatch.setattr(cli, "probe_fps", lambda p: 30.0)
+    with pytest.raises(SystemExit):
+        cli.main([str(video), "--weights", str(weights), "--imgsz", "960", "--out", str(tmp_path / "o")])
+    assert isinstance(seen["detector"], CombinedDetector)
+    person_args = [m for m in built["made"] if m[0] == "FakePerson"][0]
+    assert person_args[1][0] == "yolo11s.pt"

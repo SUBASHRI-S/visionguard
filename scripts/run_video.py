@@ -62,9 +62,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("video", type=Path)
     ap.add_argument("--run", type=Path, default=Path("runs/n_core_imgsz960"), help="training run folder with weights/best.pt")
     ap.add_argument("--weights", type=Path, default=None, help="use this weights file instead of <run>/weights/best.pt")
-    ap.add_argument("--person-weights", default=None,
-                    help="a general person model (a file, or yolo11s.pt to download) used for people instead of the "
-                         "trained model's own person class; helmets and vests still come from the trained model")
+    ap.add_argument("--person-weights", default="yolo11s.pt",
+                    help="general person model (a file, or an official name that is downloaded on first use) used for "
+                         "people instead of the trained model's own person class; helmets and vests still come from "
+                         "the trained model. 'none' = use the trained model for people too (default: yolo11s.pt)")
     ap.add_argument("--imgsz", type=int, default=None, help="default: the size the run was trained at")
     ap.add_argument("--conf", type=float, default=0.35)
     ap.add_argument("--device", default="cpu")
@@ -116,11 +117,12 @@ def main(argv: list[str] | None = None) -> int:
         detector = YoloDetector(
             weights, imgsz=imgsz, device=args.device,
             conf=detector_floor(args.conf, load_yaml(args.tracker_config)))
-        if args.person_weights:
+        person_weights = None if args.person_weights.lower() in {"none", "off", "same"} else args.person_weights
+        if person_weights:
             floor = detector_floor(args.conf, load_yaml(args.tracker_config))
             detector = CombinedDetector(
-                detector, YoloPersonDetector(args.person_weights, imgsz=imgsz, conf=floor, device=args.device))
-            print(f"people from {args.person_weights}; helmets and vests from {weights.name}")
+                detector, YoloPersonDetector(person_weights, imgsz=imgsz, conf=floor, device=args.device))
+            print(f"people from {person_weights}; helmets and vests from {weights.name}")
         pipeline = build_pipeline(detector, options=options, temporal=temporal_cfg)
     except (SafetyConfigError, IncidentConfigError, TrackerConfigError, ZoneError, DetectorError,
             MemoryConfigError, ValueError) as exc:
@@ -128,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir = args.out / args.video.stem
     run_info = {
-        "weights": str(weights), "person_weights": args.person_weights or "same model", "imgsz": imgsz, "conf": args.conf, "device": args.device,
+        "weights": str(weights), "person_weights": person_weights or "same model", "imgsz": imgsz, "conf": args.conf, "device": args.device,
         "safety_config": safety_cfg or "defaults", "tracker_config": tracker_cfg.__dict__,
         "temporal_config": temporal_cfg.__dict__,
         "memory_seconds": args.memory_seconds if args.memory_seconds > 0 else "off", "zones": [z.name for z in zones], "work_area": work_area.name if work_area else "whole frame",

@@ -35,7 +35,7 @@ class Settings:
     api_key: str | None = None
     cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
     weights: Path | None = None
-    person_weights: str | None = None  # optional general person model: a file, or e.g. yolo11s.pt
+    person_weights: str | None = "yolo11s.pt"  # general person model: a file or an official name; None = trained model only
     imgsz: int = 960
     conf: float = 0.35
     device: str = "cpu"
@@ -87,9 +87,11 @@ class Settings:
         if env.get("VG_CORS_ORIGINS"):
             kwargs["cors_origins"] = tuple(o.strip() for o in env["VG_CORS_ORIGINS"].split(",") if o.strip())
         text = {"VG_WEIGHTS": ("weights", Path), "VG_SAFETY_CONFIG": ("safety_config", Path),
-                "VG_UPLOAD_ROOT": ("upload_root", Path), "VG_PERSON_WEIGHTS": ("person_weights", str), "VG_DEVICE": ("device", str)}
+                "VG_UPLOAD_ROOT": ("upload_root", Path), "VG_DEVICE": ("device", str)}
         numbers = {"VG_IMGSZ": ("imgsz", int), "VG_CONF": ("conf", float), "VG_MAX_UPLOAD_MB": ("max_upload_mb", int),
                    "VG_MAX_VIDEO_SECONDS": ("max_video_seconds", float)}
+        if env.get("VG_PERSON_WEIGHTS", "").strip().lower() not in {"", "off", "none", "same"}:
+            kwargs["person_weights"] = env["VG_PERSON_WEIGHTS"]
         for name, (key, kind) in text.items():
             if env.get(name):
                 kwargs[key] = kind(env[name])
@@ -99,6 +101,8 @@ class Settings:
                     kwargs[key] = kind(env[name])
                 except ValueError:
                     raise SettingsError(f"{name} must be a number, got {env[name]!r}") from None
+        if env.get("VG_PERSON_WEIGHTS", "").strip().lower() in {"off", "none", "same"}:
+            kwargs["person_weights"] = None  # use only the trained model's own people
         if env.get("VG_KEEP_UPLOADS"):
             value = env["VG_KEEP_UPLOADS"].strip().lower()
             if value not in {"true", "false", "1", "0"}:

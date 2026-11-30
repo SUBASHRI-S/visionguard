@@ -15,3 +15,11 @@ mlflow.db
 data/clips/
 
 outputs/
+
+*.pt
+check_*.mp4
+clip_*.mp4
+annotated_small.mp4
+person_small.mp4
+latest_report.md
+latest_incidents.jsonl
