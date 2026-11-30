@@ -21,7 +21,9 @@ def _yolo_factory(settings: Settings):
     def make():
         from pipeline.detector import YoloDetector  # heavy: loaded on the first job, not at start-up
 
-        return YoloDetector(settings.weights, imgsz=settings.imgsz, conf=settings.conf, device=settings.device)
+        from pipeline.factory import detector_floor  # the tracker needs the weak person detections too
+
+        return YoloDetector(settings.weights, imgsz=settings.imgsz, conf=detector_floor(settings.conf), device=settings.device)
 
     return make
 
@@ -53,7 +55,7 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
             incidents=store, jobs=jobs, detector_factory=detector_factory or _yolo_factory(settings),
             uploads_root=settings.upload_root, outputs_root=settings.evidence_root,
             safety_config=_load_safety_config(settings.safety_config) if settings.safety_config.is_file() else None,
-            keep_uploads=settings.keep_uploads,
+            keep_uploads=settings.keep_uploads, min_confidence=settings.conf,
             run_info={"weights": settings.weights.name if settings.weights else "injected", "imgsz": settings.imgsz,
                       "conf": settings.conf, "device": settings.device})
 

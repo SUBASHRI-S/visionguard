@@ -181,3 +181,32 @@ def test_tracker_feeds_safety_engine_and_incident_tracker_end_to_end():
     assert opened.track_id == closed.track_id
     assert closed.reason == "track_lost"
     assert opened.rule_id == "no_helmet"
+
+
+# --- the lost-track buffer follows the video's frame rate ----------------------------------------
+def test_buffer_is_plain_frames_without_fps():
+    assert PersonTracker().buffer_frames == 30
+
+
+@pytest.mark.parametrize("fps, expected", [(30, 30), (60, 60), (15, 15), (7.5, 8), (1, 1)])
+def test_buffer_means_one_second_at_any_frame_rate(fps, expected):
+    tracker = PersonTracker(fps=fps)
+    assert tracker.buffer_frames == expected
+    assert tracker._tracker.max_frames_lost == expected  # what ByteTrack really uses
+
+
+def test_a_person_lost_for_under_a_second_keeps_their_id_at_60_fps():
+    """At 60 fps a 40-frame gap is 0.67 s: inside one second, beyond the old fixed 30 frames."""
+    box = person(300)
+    for fps, keeps in ((60, True), (None, False)):
+        tracker = PersonTracker(fps=fps)
+        first = [tracker.update([box]) for _ in range(5)][-1][0]
+        for _ in range(40):
+            tracker.update([])
+        again = [tracker.update([box]) for _ in range(3)][-1].get(0)
+        assert (again == first) is keeps
+
+
+def test_fps_must_be_positive():
+    with pytest.raises(TrackerConfigError):
+        PersonTracker(fps=0)

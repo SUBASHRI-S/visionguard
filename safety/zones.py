@@ -7,7 +7,7 @@ cut off by the bottom of the frame, or the detection is weak, the answer is 'unk
 from dataclasses import dataclass
 from typing import Any
 
-from safety.config import ZoneConfig, scaled_px
+from safety.config import ZoneConfig, scale_height, scaled_px
 from safety.contracts import Answer, Detection
 
 
@@ -88,7 +88,7 @@ def person_in_zone(
     reasons: list[str] = []
     if person.confidence < config.min_person_confidence:
         reasons.append("person confidence too low")
-    if person.box.y2 >= frame_height - scaled_px(config.edge_margin_px, frame_height, config.reference_height_px):
+    if person.box.y2 >= frame_height - scaled_px(config.edge_margin_px, scale_height(frame_width, frame_height), config.reference_height_px):
         reasons.append("feet may be cut off by the bottom of the frame")
     if reasons:
         return ZoneResult("unknown", tuple(reasons))

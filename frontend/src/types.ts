@@ -76,6 +76,17 @@ export interface AnalysisSummary {
   incidents: number;
   tracks: number;
   timing_ms: Record<string, number>;
+  /** How much could actually be judged; absent on analyses made before this was recorded. */
+  coverage?: Coverage | null;
+}
+
+export interface Coverage {
+  people: number;
+  people_judged: number;
+  people_unjudged: number;
+  helmet: { yes: number; no: number; unknown: number };
+  vest: { yes: number; no: number; unknown: number };
+  reasons: Record<string, number>;
 }
 
 export interface AnalysisJob {

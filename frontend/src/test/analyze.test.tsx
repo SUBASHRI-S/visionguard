@@ -6,7 +6,7 @@ import { ApiError, errorFor, uploadAnalysis } from "../api";
 import { AnalyzePage } from "../components/AnalyzePage";
 import { JobCard } from "../components/JobCard";
 import { UploadForm } from "../components/UploadForm";
-import { fileProblem, formatBytes, jobIsActive, percent, resultSentence } from "../format";
+import { coverageWarning, fileProblem, formatBytes, jobIsActive, percent, reasonText, resultSentence } from "../format";
 import { parseHash } from "../hooks";
 import type { AnalysisJob, ModelInfo } from "../types";
 
@@ -76,6 +76,16 @@ describe("formatting helpers", () => {
     expect(resultSentence(done())).toBe("1 violation found, 2 people followed. 60 frames analysed in 3.0 s (20.0 frames per second).");
     expect(resultSentence(done({ summary: { ...done().summary!, incidents: 0, tracks: 1 } }))).toMatch(/^No violations found, 1 person followed/);
     expect(resultSentence(job())).toBe("");
+  });
+  it("only warns about coverage when it matters", () => {
+    const cov = (people: number, judged: number, incidents = 0) =>
+      done({ summary: { ...done().summary!, incidents, coverage: { people, people_judged: judged, people_unjudged: people - judged, helmet: { yes: 0, no: 0, unknown: 0 }, vest: { yes: 0, no: 0, unknown: 0 }, reasons: {} } } });
+    expect(coverageWarning(cov(10, 2))).toMatch(/Only 2 of 10/);
+    expect(coverageWarning(cov(10, 8))).toBeNull(); // most people were judged
+    expect(coverageWarning(cov(10, 2, 3))).toBeNull(); // violations were found, no warning needed
+    expect(coverageWarning(cov(0, 0))).toBeNull();
+    expect(coverageWarning(done())).toBeNull(); // older analyses have no coverage
+    expect(reasonText("something new")).toBe("something new");
   });
   it("reads the analyse routes", () => {
     expect(parseHash("#/analyze")).toEqual({ page: "analyze", jobId: null });
@@ -364,7 +374,37 @@ describe("AnalyzePage", () => {
       "/api/v1/incidents": () => json({ items: [], total: 0, limit: 100, offset: 0 }),
     });
     render(<AnalyzePage settings={settings} jobId="aaaaaaaaaaaa" onIncidentsChanged={() => {}} />);
-    expect(await screen.findByText(/No violations were found\. Nobody was seen/)).toBeInTheDocument();
+    expect(await screen.findByText(/No violations were raised\. A violation needs someone/)).toBeInTheDocument();
+  });
+
+  it("warns that 'no violations' is weak evidence when most people could not be judged, and explains why", async () => {
+    const coverage = {
+      people: 42, people_judged: 3, people_unjudged: 39,
+      helmet: { yes: 10, no: 5, unknown: 900 }, vest: { yes: 0, no: 0, unknown: 915 },
+      reasons: { "person too small to judge": 800, "head may be cut off by the top of the frame": 20 },
+    };
+    const j = done({ summary: { ...done().summary!, incidents: 0, tracks: 42, coverage } });
+    route({
+      "/api/v1/model": () => json(model),
+      "/api/v1/analyses": () => json({ items: [j], total: 1, limit: 20, offset: 0 }),
+      "/api/v1/incidents": () => json({ items: [], total: 0, limit: 100, offset: 0 }),
+    });
+    render(<AnalyzePage settings={settings} jobId="aaaaaaaaaaaa" onIncidentsChanged={() => {}} />);
+    expect(await screen.findByRole("note")).toHaveTextContent(/Only 3 of 42 people could be checked.*too small in the picture/);
+    expect(await screen.findByText(/800 person-frames could not be judged: too small in the picture/)).toBeInTheDocument();
+    expect(screen.getByText(/39 never were/)).toBeInTheDocument();
+  });
+
+  it("shows the violations under the card that was opened, and the button toggles", async () => {
+    route({
+      "/api/v1/model": () => json(model),
+      "/api/v1/analyses": () => json({ items: [done()], total: 1, limit: 20, offset: 0 }),
+      "/api/v1/incidents": () => json({ items: [], total: 0, limit: 100, offset: 0 }),
+    });
+    const { container } = render(<AnalyzePage settings={settings} jobId="aaaaaaaaaaaa" onIncidentsChanged={() => {}} />);
+    await screen.findByText(/Violations in this video/);
+    expect(container.querySelector("li.job .run")).not.toBeNull(); // inside the card, not at the page bottom
+    expect(screen.getByRole("link", { name: "Hide violations" })).toHaveAttribute("href", "#/analyze");
   });
 
   it("shows the API's message when the model cannot be queried", async () => {

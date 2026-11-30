@@ -173,6 +173,8 @@ def test_upload_runs_the_pipeline_and_stores_incidents(client, video, tmp_path):
     assert done["status"] == "succeeded", done
     assert done["progress"] == 1.0 and done["summary"]["frames_processed"] == 60
     assert done["summary"]["incidents"] == 1
+    coverage = done["summary"]["coverage"]  # what could be judged travels with the result
+    assert coverage["people"] == done["summary"]["tracks"] and set(coverage["helmet"]) == {"yes", "no", "unknown"}
 
     incidents = client.get(done["incidents_url"]).json()
     assert incidents["total"] == 1

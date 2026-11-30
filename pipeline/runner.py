@@ -179,7 +179,7 @@ def process_video(
         "ignored_untracked_events": pipeline.incidents.ignored_untracked_events,
         "outside_person_frames": outside_frames,
         "memory_overrides": pipeline.memory.overrides if pipeline.memory else None,
-        "tracks": track_log.rows(), "untracked_person_frames": track_log.untracked_person_frames,
+        "tracks": track_log.rows(), "coverage": track_log.coverage(), "untracked_person_frames": track_log.untracked_person_frames,
         "events_per_rule": count_events(all_events),
         **(run_info or {}),
     }

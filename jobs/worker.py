@@ -53,6 +53,7 @@ def compact_summary(summary: dict[str, Any]) -> dict[str, Any]:
         "incidents": len(summary["incidents"]), "tracks": len(summary["tracks"]),
         "timing_ms": {k: round(v, 1) for k, v in summary["timing_ms"].items()},
         "events_per_rule": summary.get("events_per_rule", {}),
+        "coverage": summary.get("coverage"),
     }
 
 
@@ -84,6 +85,7 @@ class AnalysisWorker:
         keep_uploads: bool = False,
         write_video: bool = True,
         run_info: dict[str, Any] | None = None,
+        min_confidence: float | None = None,
     ) -> None:
         self.incidents, self.jobs = incidents, jobs
         self._detector_factory = detector_factory
@@ -91,6 +93,7 @@ class AnalysisWorker:
         self.safety_config = safety_config
         self.keep_uploads, self.write_video = keep_uploads, write_video
         self.run_info = run_info or {}
+        self.min_confidence = min_confidence  # judge only detections this confident; the tracker sees weaker ones
         self._detector: FrameDetector | None = None
         self._queue: queue.Queue[str | None] = queue.Queue()
         self._thread: threading.Thread | None = None
@@ -189,7 +192,8 @@ class AnalysisWorker:
                     open_after_seconds=opts.get("open_after_seconds", 3.0),
                     close_after_seconds=opts.get("close_after_seconds", 2.0),
                     memory_seconds=opts.get("memory_seconds", 5.0), safety_config=self.safety_config,
-                    zones=tuple(zone_from_option(z) for z in opts.get("zones", [])), work_area=work_area))
+                    zones=tuple(zone_from_option(z) for z in opts.get("zones", [])), work_area=work_area,
+                    min_confidence=self.min_confidence))
 
             def progress(done: int, total: int) -> None:
                 if self.jobs.set_progress(job_id, done, total):
@@ -200,7 +204,13 @@ class AnalysisWorker:
             summary = process_video(
                 source, pipeline, self.output_dir(job_id), frame_stride=opts.get("stride", 1),
                 max_seconds=opts.get("max_seconds"), write_video=self.write_video,
-                run_info={**self.run_info, "original_name": job.original_name}, sink=self.incidents,
+                run_info={
+                    **self.run_info, "original_name": job.original_name,
+                    "safety_config": self.safety_config or "defaults",
+                    "tracker_config": {**pipeline.tracker.config.__dict__, "buffer_frames": pipeline.tracker.buffer_frames},
+                    "temporal_config": pipeline.incidents.config.__dict__ if hasattr(pipeline.incidents, "config") else "n/a",
+                    "memory_seconds": opts.get("memory_seconds", 5.0),
+                }, sink=self.incidents,
                 run_id=job_id, progress=progress)
             self.jobs.finish_ok(job_id, compact_summary(summary))
         except _Cancelled:

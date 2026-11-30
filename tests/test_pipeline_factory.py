@@ -96,3 +96,16 @@ def test_command_line_script_reports_bad_settings_cleanly(tmp_path, monkeypatch)
     with pytest.raises(SystemExit) as caught:
         cli.main([str(video), "--imgsz", "960", "--out", str(tmp_path / "o"), "--stride", "0"])
     assert "cannot start" in str(caught.value)
+
+
+def test_detector_floor_is_the_trackers_low_threshold_but_never_above_conf():
+    from pipeline.factory import detector_floor
+
+    assert detector_floor(0.35) == 0.1
+    assert detector_floor(0.05) == 0.05
+    assert detector_floor(0.35, {"track_low_thresh": 0.2}) == 0.2
+
+
+def test_factory_passes_min_confidence_to_the_pipeline():
+    options = PipelineOptions(camera_id="c", min_confidence=0.4)
+    assert build_pipeline(object(), options=options, fps=30).min_confidence == 0.4

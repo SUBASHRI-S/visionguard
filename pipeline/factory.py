@@ -29,6 +29,7 @@ class PipelineOptions:
     tracker_config: dict[str, Any] | None = None
     zones: Sequence[Zone] = field(default_factory=tuple)
     work_area: Zone | None = None
+    min_confidence: float | None = None  # judge only detections at or above this; the tracker sees weaker ones too
 
     def __post_init__(self) -> None:
         if not self.camera_id:
@@ -58,10 +59,20 @@ def build_pipeline(
     return VideoPipeline(
         detector,
         SafetyEngine.from_config(options.safety_config),
-        PersonTracker(TrackerConfig.from_dict(options.tracker_config)),
+        PersonTracker(
+            TrackerConfig.from_dict(options.tracker_config),
+            fps=(fps / options.stride) if fps else None,
+        ),
         IncidentTracker(temporal),
         camera_id=options.camera_id,
         zones=tuple(options.zones),
         work_area=options.work_area,
         memory=memory,
+        min_confidence=options.min_confidence,
     )
+
+
+def detector_floor(conf: float, tracker_config: dict | None = None) -> float:
+    """The confidence to run the detector with: low enough that the tracker gets the weak person
+    detections it uses to bridge gaps (its ``track_low_thresh``), never above the judging ``conf``."""
+    return min(conf, TrackerConfig.from_dict(tracker_config).track_low_thresh)

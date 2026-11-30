@@ -429,3 +429,57 @@ def test_runner_reports_memory_overrides(tmp_path):
     summary = process_video(video, pipeline, tmp_path / "out", run_info={"memory_seconds": 5.0})
     assert summary["memory_overrides"] >= 1
     assert "downgraded" in (tmp_path / "out" / "report.md").read_text()
+
+
+# ---------------------------------------------------------------- two thresholds (weak detections feed the tracker)
+
+def _weak_gap_script(gap_frames):
+    """A worker seen clearly, then only weakly (conf 0.2) for a long stretch, then clearly again."""
+    p = person()
+    weak = person(conf=0.2)
+    return [[p, vest_on(p)]] * 5 + [[weak]] * gap_frames + [[p, vest_on(p)]] * 5
+
+
+def _track_ids(results):
+    return {tid for r in results for tid in r.track_ids.values()}
+
+
+def test_a_weakly_detected_person_keeps_the_same_id_through_a_long_gap():
+    # 60 weak frames is twice the tracker's 30-frame memory: without the weak detections the person is forgotten
+    with_weak = make_pipeline(_weak_gap_script(60))
+    with_weak.min_confidence = 0.35
+    assert len(_track_ids(run_frames(with_weak, 70))) == 1
+
+    old_way = make_pipeline([[d for d in frame if d.confidence >= 0.35] for frame in _weak_gap_script(60)])
+    assert len(_track_ids(run_frames(old_way, 70))) == 2  # lost, then a new person
+
+
+def test_weak_detections_are_not_judged_or_drawn():
+    pipeline = make_pipeline([[person(conf=0.2)]] * 4)
+    pipeline.min_confidence = 0.35
+    for result in run_frames(pipeline, 4):
+        assert result.statuses == () and result.detections == () and result.track_ids == {}
+        assert result.events == ()
+
+
+def test_a_weak_frame_holds_an_open_violation_instead_of_closing_it():
+    p = person()
+    script = [[p, vest_on(p)]] * 6 + [[person(conf=0.2)]] * 3 + [[p, vest_on(p)]] * 3
+    pipeline = make_pipeline(script, open_after=3, close_after=2)
+    pipeline.min_confidence = 0.35
+    results = run_frames(pipeline, 12)
+    assert [t.kind for r in results for t in r.transitions] == ["opened"]  # never closed and reopened
+    assert len(_track_ids(results)) == 1
+
+
+def test_without_min_confidence_nothing_changes():
+    pipeline = make_pipeline([[person(conf=0.3)]] * 2)
+    assert pipeline.min_confidence is None
+    assert all(len(r.statuses) == 1 and len(r.detections) == 1 for r in run_frames(pipeline, 2))
+
+
+@pytest.mark.parametrize("bad", [0.0, 1.0, -0.1, 1.5])
+def test_min_confidence_must_be_between_zero_and_one(bad):
+    with pytest.raises(ValueError):
+        VideoPipeline(Scripted([]), SafetyEngine.from_config(None), PersonTracker(), IncidentTracker(),
+                      camera_id="c", min_confidence=bad)

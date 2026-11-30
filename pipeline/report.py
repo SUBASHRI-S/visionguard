@@ -6,6 +6,7 @@ not (one clip, placeholder settings, this machine's speed) so nobody reads more 
 """
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any
@@ -25,10 +26,17 @@ class _Track:
     vest: Counter = field(default_factory=Counter)
 
 
+def _reason_key(reason: str) -> str:
+    """Group 'helmet detection weak (0.41)' with other weak helmet detections."""
+    reason = re.sub(r"seen [\d.]+s ago", "seen a moment ago", reason)
+    return reason.split(" (")[0]
+
+
 class TrackLog:
     def __init__(self) -> None:
         self._tracks: dict[int, _Track] = {}
         self.untracked_person_frames = 0  # person detections that had no confirmed id yet
+        self._reasons: Counter = Counter()  # why a helmet/vest answer was 'unknown', in person-frames
 
     def add(self, result: FrameResult) -> None:
         for s in result.statuses:
@@ -42,6 +50,27 @@ class TrackLog:
             t.operator_frames += int(s.is_operator)
             t.helmet[s.helmet] += 1
             t.vest[s.vest] += 1
+            for reason in s.reasons:
+                self._reasons[_reason_key(reason)] += 1
+
+    def coverage(self) -> dict[str, Any]:
+        """How much of what was seen could actually be judged. A run with no violations means
+        little when most people could not be judged, so this travels with every result."""
+        helmet, vest = Counter(), Counter()
+        judged_people = 0
+        for t in self._tracks.values():
+            helmet.update(t.helmet)
+            vest.update(t.vest)
+            judged_people += int(t.helmet["yes"] + t.helmet["no"] > 0)
+        people = len(self._tracks)
+        return {
+            "people": people,
+            "people_judged": judged_people,
+            "people_unjudged": people - judged_people,
+            "helmet": {k: helmet.get(k, 0) for k in ("yes", "no", "unknown")},
+            "vest": {k: vest.get(k, 0) for k in ("yes", "no", "unknown")},
+            "reasons": dict(self._reasons.most_common()),
+        }
 
     def rows(self) -> list[dict[str, Any]]:
         rows = []
@@ -90,6 +119,20 @@ def to_markdown(summary: dict[str, Any]) -> str:
         )
     lines += [
         f"- events ignored because the person had no track id yet: {s['ignored_untracked_events']}",
+    ]
+    cov = s.get("coverage")
+    if cov:
+        lines += [
+            "",
+            "## What could be judged",
+            f"- {cov['people_judged']} of {cov['people']} tracked people had at least one frame where the helmet "
+            f"could be judged yes or no; {cov['people_unjudged']} never could.",
+            f"- Helmet answers in person-frames: {cov['helmet']}. Vest: {cov['vest']}.",
+        ]
+        for reason, n in cov["reasons"].items():
+            lines.append(f"- 'unknown' because: {reason}: {n} person-frames")
+        lines.append("")
+    lines += [
         "",
         "## Per-person timeline",
         "",

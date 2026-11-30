@@ -65,11 +65,12 @@ export function AnalyzePage({ settings, jobId, onIncidentsChanged }: { settings:
       {jobs.data && items.length === 0 && <p className="muted">No videos have been analysed yet. Choose one above to start.</p>}
       <ul className="jobs">
         {items.map((job) => (
-          <JobCard key={job.id} job={job} settings={settings} selected={job.id === jobId} onChanged={refresh} />
+          <JobCard key={job.id} job={job} settings={settings} selected={job.id === jobId} onChanged={refresh}>
+            {job.id === jobId && <RunIncidents job={job} settings={settings} />}
+          </JobCard>
         ))}
       </ul>
       {jobId && !selected && jobs.data && <p className="muted">That analysis is not in the recent list.</p>}
-      {selected && <RunIncidents job={selected} settings={settings} />}
     </div>
   );
 }

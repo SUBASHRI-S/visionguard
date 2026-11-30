@@ -110,3 +110,33 @@ export function resultSentence(job: AnalysisJob): string {
   const rate = s.wall_seconds > 0 ? ` (${(s.frames_processed / s.wall_seconds).toFixed(1)} frames per second)` : "";
   return `${incidents}, ${people}. ${s.frames_processed} frames analysed in ${duration(s.wall_seconds)}${rate}.`;
 }
+
+const REASON_TEXT: Record<string, string> = {
+  "person too small to judge": "too small in the picture",
+  "person confidence too low": "not clearly detected as a person",
+  "person mostly hidden by another person": "hidden behind someone else",
+  "head may be cut off by the top of the frame": "head cut off by the top of the frame",
+  "torso may be cut off by the side of the frame": "torso cut off by the side of the frame",
+  "helmet detection weak": "helmet seen but too faintly",
+  "vest detection weak": "vest seen but too faintly",
+  "vest not detected now but seen a moment ago": "vest missed this frame but seen just before (not counted as missing)",
+  "helmet not detected now but seen a moment ago": "helmet missed this frame but seen just before (not counted as missing)",
+};
+
+export function reasonText(reason: string): string {
+  return REASON_TEXT[reason] ?? reason;
+}
+
+/**
+ * A warning when a result says little because most people could not be judged. Returns null when
+ * there is nothing to warn about (or nothing recorded). "No violations" alone would be misleading
+ * if nobody was close enough to check.
+ */
+export function coverageWarning(job: AnalysisJob): string | null {
+  const c = job.summary?.coverage;
+  if (!c || c.people === 0 || job.summary?.incidents) return null;
+  if (c.people_unjudged * 2 < c.people) return null;
+  const top = Object.entries(c.reasons).sort((a, b) => b[1] - a[1])[0];
+  const why = top ? ` Most common reason: ${reasonText(top[0])}.` : "";
+  return `Only ${c.people_judged} of ${c.people} people could be checked for a helmet, so "no violations" is weak evidence here.${why}`;
+}

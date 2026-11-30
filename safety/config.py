@@ -19,6 +19,20 @@ def scaled_px(value: float, frame_height: int, reference_height_px: float | None
     return value * frame_height / reference_height_px
 
 
+def scale_height(frame_width: int | None, frame_height: int) -> float:
+    """The height a 16:9 landscape frame with the same long side would have.
+
+    Thresholds are tuned on 16:9 landscape frames, where "height / 360" is also "long side / 640".
+    What matters to a detector is how big a person is compared with the long side of its input
+    (the image is shrunk until the long side fits). Using the long side keeps a 2160 x 3840
+    portrait phone video comparable to a 3840 x 2160 landscape one. For 16:9 landscape frames the
+    result equals ``frame_height``, so earlier settings keep their meaning.
+    """
+    if frame_width is None:
+        return float(frame_height)
+    return max(frame_width, frame_height) * 9 / 16
+
+
 def _check_reference(reference_height_px: Any, errors: list[str]) -> None:
     if reference_height_px is None:
         return

@@ -108,3 +108,34 @@ def test_engine_reads_reference_from_config_and_chosen_file():
     engine = SafetyEngine.from_config(data)
     assert engine.ppe_config.reference_height_px == 360
     assert engine.ppe_config.helmet_min_confidence == 0.60
+
+
+# --- portrait video: scale by the long side, not the height -------------------------------------
+from safety.config import scale_height  # noqa: E402
+
+
+def test_scale_height_is_the_height_for_16_9_landscape():
+    assert scale_height(640, 360) == 360
+    assert scale_height(1920, 1080) == 1080
+    assert scale_height(None, 720) == 720
+
+
+def test_portrait_frame_scales_like_its_landscape_twin():
+    # a 2160 x 3840 phone video holds the same picture as a 3840 x 2160 landscape one
+    assert scale_height(2160, 3840) == scale_height(3840, 2160) == 2160
+
+
+def test_person_in_a_portrait_4k_frame_is_judged():
+    """600 px tall in a 2160 x 3840 frame. Judging by frame height (3840) would demand 853 px and
+    call this person 'unknown'; by the long side the limit is 480 px and the helmet is judged."""
+    person = det("person", 800, 1000, 1000, 1600)
+    status = associate([person], 2160, 3840, PPEConfig(reference_height_px=360))[0]
+    assert status.helmet == "no"
+    assert "person too small to judge" not in status.reasons
+
+
+def test_a_really_small_person_in_a_portrait_frame_is_still_unknown():
+    person = det("person", 800, 1000, 900, 1300)  # 300 px tall, limit is 480
+    status = associate([person], 2160, 3840, PPEConfig(reference_height_px=360))[0]
+    assert status.helmet == "unknown"
+    assert "person too small to judge" in status.reasons

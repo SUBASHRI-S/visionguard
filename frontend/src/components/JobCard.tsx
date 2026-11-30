@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, ApiError, type ApiSettings } from "../api";
-import { JOB_LABEL, jobIsActive, percent, resultSentence, when } from "../format";
+import { coverageWarning, JOB_LABEL, jobIsActive, percent, resultSentence, when } from "../format";
 import type { AnalysisJob } from "../types";
 
 interface Props {
@@ -8,9 +8,10 @@ interface Props {
   settings: ApiSettings;
   selected: boolean;
   onChanged: () => void;
+  children?: ReactNode;
 }
 
-export function JobCard({ job, settings, selected, onChanged }: Props) {
+export function JobCard({ job, settings, selected, onChanged, children }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const active = jobIsActive(job);
@@ -74,6 +75,7 @@ export function JobCard({ job, settings, selected, onChanged }: Props) {
         </div>
       )}
       {job.status === "succeeded" && <p className="job__result">{resultSentence(job)}</p>}
+      {job.status === "succeeded" && coverageWarning(job) && <p className="job__warning" role="note">{coverageWarning(job)}</p>}
       {(job.status === "failed" || job.status === "cancelled") && job.error && <p className="muted">{job.error}</p>}
       {job.status === "cancelled" && job.frames_done > 0 && (
         <p className="muted small">Violations found before it stopped are kept in the list.</p>
@@ -82,7 +84,9 @@ export function JobCard({ job, settings, selected, onChanged }: Props) {
 
       <div className="job__actions">
         {job.status !== "queued" && job.status !== "failed" && (
-          <a className="btn btn--quiet" href={`#/analyze/${job.id}`}>See violations</a>
+          <a className="btn btn--quiet" href={selected ? "#/analyze" : `#/analyze/${job.id}`} aria-expanded={selected}>
+            {selected ? "Hide violations" : "See violations"}
+          </a>
         )}
         {job.video_url && (
           <button type="button" className="btn btn--quiet" onClick={download} disabled={busy}>Download annotated video</button>
@@ -93,6 +97,7 @@ export function JobCard({ job, settings, selected, onChanged }: Props) {
           </button>
         )}
       </div>
+      {children}
     </li>
   );
 }

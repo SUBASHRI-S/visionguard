@@ -168,3 +168,9 @@ select, input, textarea { font: inherit; color: inherit; background: var(--bg); 
 .run__list { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem; }
 .code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .75rem; overflow-x: auto; font-size: .9rem; }
 @media (max-width: 800px) { .desk--analyze .list { display: none; } }
+
+.job__warning { margin: .5rem 0 0; padding: .55rem .75rem; border-left: 3px solid var(--warn, #e0a82e); background: color-mix(in srgb, var(--warn, #e0a82e) 12%, transparent); border-radius: 4px; }
+.coverage { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--line, rgba(128,128,128,.3)); }
+.coverage h4 { margin: 0 0 .4rem; }
+.coverage ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.job .run { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--line, rgba(128,128,128,.3)); }

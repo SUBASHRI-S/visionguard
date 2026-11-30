@@ -20,7 +20,7 @@ from incidents.store import IncidentStore
 from incidents.memory import MemoryConfigError
 from incidents.temporal import IncidentConfigError, TemporalConfig
 from pipeline.detector import DetectorError, YoloDetector
-from pipeline.factory import PipelineOptions, build_pipeline
+from pipeline.factory import PipelineOptions, build_pipeline, detector_floor
 from pipeline.runner import VideoError, process_video
 from safety.config import SafetyConfigError
 from safety.zones import Zone, ZoneError
@@ -107,9 +107,12 @@ def main(argv: list[str] | None = None) -> int:
             camera_id=args.camera_id or args.video.name, stride=args.stride,
             open_after_seconds=args.open_after_seconds, close_after_seconds=args.close_after_seconds,
             memory_seconds=args.memory_seconds, safety_config=safety_cfg,
-            tracker_config=load_yaml(args.tracker_config), zones=zones, work_area=work_area)
+            tracker_config=load_yaml(args.tracker_config), zones=zones, work_area=work_area,
+            min_confidence=args.conf)
         print(f"model {weights}  inference size {imgsz}  conf {args.conf}  device {args.device}")
-        detector = YoloDetector(weights, imgsz=imgsz, conf=args.conf, device=args.device)
+        detector = YoloDetector(
+            weights, imgsz=imgsz, device=args.device,
+            conf=detector_floor(args.conf, load_yaml(args.tracker_config)))
         pipeline = build_pipeline(detector, options=options, temporal=temporal_cfg)
     except (SafetyConfigError, IncidentConfigError, TrackerConfigError, ZoneError, DetectorError,
             MemoryConfigError, ValueError) as exc:

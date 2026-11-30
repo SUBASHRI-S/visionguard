@@ -58,6 +58,7 @@ class VideoPipeline:
         zones: Sequence[Zone] = (),
         work_area: Zone | None = None,
         memory: PPEMemory | None = None,
+        min_confidence: float | None = None,
     ) -> None:
         if not camera_id:
             raise ValueError("camera_id must not be empty")
@@ -68,6 +69,14 @@ class VideoPipeline:
         # the site) are still tracked and drawn, but the safety rules never see them.
         self.work_area = work_area
         self.memory = memory  # optional: downgrade 'no' to 'unknown' for items seen a moment ago
+        # Two thresholds, as ByteTrack intends. The detector is run with a LOW confidence floor and
+        # every person it finds goes to the tracker, so a worker whose detection weakens for a
+        # moment (half hidden behind a wall) keeps the same id. Only detections at or above
+        # ``min_confidence`` are drawn and judged by the safety rules. None = trust the detector's
+        # own threshold for everything (the old behaviour).
+        if min_confidence is not None and not 0.0 < min_confidence < 1.0:
+            raise ValueError(f"min_confidence must be between 0 and 1, got {min_confidence}")
+        self.min_confidence = min_confidence
 
     def process_frame(self, frame: np.ndarray, frame_index: int, timestamp: float) -> FrameResult:
         if not isinstance(frame, np.ndarray) or frame.ndim != 3 or frame.shape[2] != 3 or frame.size == 0:
@@ -78,17 +87,23 @@ class VideoPipeline:
         detections = self.detector.detect(frame)
         t1 = perf_counter()
         persons = [d for d in detections if d.class_name == PERSON]
-        all_track_ids = self.tracker.update(persons)
+        all_track_ids = self.tracker.update(persons)  # the tracker also sees the weak person detections
         t2 = perf_counter()
+        floor = self.min_confidence
+        strong = (lambda d: True) if floor is None else (lambda d: d.confidence >= floor)
+        detections = [d for d in detections if strong(d)]
         outside: list[tuple[Detection, int | None]] = []
-        if self.work_area is None:
-            engine_detections, track_ids = detections, all_track_ids
-        else:
-            kept = [i for i, p in enumerate(persons) if self._in_work_area(p, width, height)]
-            outside = [(p, all_track_ids.get(i)) for i, p in enumerate(persons) if i not in set(kept)]
-            # the engine numbers people in the order they appear, so renumber the track ids to match
-            track_ids = {new: all_track_ids[old] for new, old in enumerate(kept) if old in all_track_ids}
-            engine_detections = [d for d in detections if d.class_name != PERSON] + [persons[i] for i in kept]
+        kept = []
+        for i, p in enumerate(persons):
+            if not strong(p):
+                continue  # tracked, but too weak to judge: counts as 'not seen' for the rules
+            if self.work_area is None or self._in_work_area(p, width, height):
+                kept.append(i)
+            else:
+                outside.append((p, all_track_ids.get(i)))
+        # the engine numbers people in the order they appear, so renumber the track ids to match
+        track_ids = {new: all_track_ids[old] for new, old in enumerate(kept) if old in all_track_ids}
+        engine_detections = [d for d in detections if d.class_name != PERSON] + [persons[i] for i in kept]
         ctx = self.engine.build_context(
             engine_detections, camera_id=self.camera_id, frame_index=frame_index, timestamp=timestamp,
             frame_width=width, frame_height=height, zones=self.zones, track_ids=track_ids,

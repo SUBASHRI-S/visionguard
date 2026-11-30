@@ -36,8 +36,10 @@ class TrackerConfig:
     track_high_thresh: detections at or above this are matched first.
     track_low_thresh:  detections between low and high get a second, rescue pass.
     new_track_thresh:  a detection must score at least this to start a new track.
-    track_buffer:      processed frames a lost track is kept alive (longer = survives occlusion,
-                       but raises the risk of swapping IDs).
+    track_buffer:      how long a lost track is kept alive, counted in processed frames of a 30 fps
+                       stream (so 30 = one second). When the tracker is given the video's real
+                       processing rate it is rescaled, so 30 means one second at 60 fps too.
+                       Longer survives occlusion but raises the risk of swapping IDs.
     match_thresh:      matching threshold on (1 - IoU) cost; higher accepts looser matches.
     fuse_score:        blend detector confidence into the matching cost.
     """
@@ -91,7 +93,11 @@ class _Boxes:
 class PersonTracker:
     """One instance per video stream. Call ``update`` once per processed frame."""
 
-    def __init__(self, config: TrackerConfig | None = None) -> None:
+    def __init__(self, config: TrackerConfig | None = None, *, fps: float | None = None) -> None:
+        """``fps`` is how many frames per second reach the tracker (video fps divided by the frame
+        stride). Without it the buffer is used as plain frames."""
+        if fps is not None and not fps > 0:
+            raise TrackerConfigError(f"fps must be positive, got {fps!r}")
         # Imported here so that importing this module (and our config validation) does not
         # require the optional tracking dependencies; a missing `lap` shows up with a clear message.
         try:
@@ -101,12 +107,22 @@ class PersonTracker:
                 "ByteTrack needs ultralytics and lap: python -m pip install -r requirements-tracking.txt"
             ) from exc
         self.config = config or TrackerConfig()
+        self.fps = fps
         self._cls = BYTETracker
         self._tracker = self._make()
         self.frames_seen = 0
 
+    @property
+    def buffer_frames(self) -> int:
+        """Processed frames a lost track survives, after rescaling to the stream's frame rate."""
+        if self.fps is None:
+            return self.config.track_buffer
+        return max(1, round(self.config.track_buffer * self.fps / 30.0))
+
     def _make(self) -> Any:
-        return self._cls(SimpleNamespace(**{f.name: getattr(self.config, f.name) for f in fields(self.config)}))
+        values = {f.name: getattr(self.config, f.name) for f in fields(self.config)}
+        values["track_buffer"] = self.buffer_frames
+        return self._cls(SimpleNamespace(**values))
 
     def reset(self) -> None:
         """Forget all tracks (use between unrelated videos)."""

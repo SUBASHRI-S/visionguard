@@ -10,7 +10,7 @@ helmet at the person's head. Three answers are possible, and only 'no' can raise
 Positive evidence wins: a matched helmet is 'yes' even for a small person, unless the match is
 weaker than the configured minimum confidence, in which case the answer is 'unknown'.
 """
-from safety.config import PPEConfig, scaled_px
+from safety.config import PPEConfig, scale_height, scaled_px
 from safety.contracts import FORKLIFT, HELMET, PERSON, VEST, Box, Detection, PPEStatus
 
 
@@ -121,8 +121,9 @@ def associate(
     vests = [d for d in detections if d.class_name == VEST]
     forklifts = [d for d in detections if d.class_name == FORKLIFT]
     person_boxes = [p.box for p in persons]
-    min_height = scaled_px(config.min_person_height_px, frame_height, config.reference_height_px)
-    edge_margin = scaled_px(config.edge_margin_px, frame_height, config.reference_height_px)
+    scale_h = scale_height(frame_width, frame_height)
+    min_height = scaled_px(config.min_person_height_px, scale_h, config.reference_height_px)
+    edge_margin = scaled_px(config.edge_margin_px, scale_h, config.reference_height_px)
 
     helmet_of, vest_of = match_ppe(persons, helmets, vests, config)
 

@@ -10,7 +10,7 @@ Operators (people inside a forklift) are skipped. Unreliable people give 'unknow
 import math
 from dataclasses import dataclass
 
-from safety.config import ProximityConfig, scaled_px
+from safety.config import ProximityConfig, scale_height, scaled_px
 from safety.contracts import Answer, Box, Detection, PPEStatus
 
 
@@ -35,12 +35,14 @@ def check_proximity(
     forklifts: list[Detection],
     frame_height: int,
     config: ProximityConfig | None = None,
+    frame_width: int | None = None,
 ) -> list[ProximityResult]:
     """One result per (non-operator person, forklift) pair."""
     config = config or ProximityConfig()
     results: list[ProximityResult] = []
-    min_height = scaled_px(config.min_person_height_px, frame_height, config.reference_height_px)
-    edge_margin = scaled_px(config.edge_margin_px, frame_height, config.reference_height_px)
+    scale_h = scale_height(frame_width, frame_height)
+    min_height = scaled_px(config.min_person_height_px, scale_h, config.reference_height_px)
+    edge_margin = scaled_px(config.edge_margin_px, scale_h, config.reference_height_px)
     for status in statuses:
         if status.is_operator:
             continue
