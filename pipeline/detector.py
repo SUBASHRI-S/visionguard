@@ -10,6 +10,7 @@ the adopted model); running a 960 model at 640 measurably loses small helmets an
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Mapping, Protocol, Sequence
 
@@ -73,3 +74,62 @@ class YoloDetector:
         return results_to_detections(
             self.names, boxes.xyxy.cpu().numpy(), boxes.conf.cpu().numpy(), boxes.cls.cpu().numpy()
         )
+
+
+# Official Ultralytics person models that may be named instead of given as a file: they are
+# downloaded on first use. Anything else must be an existing file.
+PERSON_MODEL_NAME = re.compile(r"^yolo(11|v8)[nsmlx]\.pt$")
+
+
+def is_person_model_ref(value: str) -> bool:
+    """True if ``value`` is an existing file or the name of an official model that can be fetched."""
+    return Path(value).is_file() or bool(PERSON_MODEL_NAME.match(value))
+
+
+class YoloPersonDetector:
+    """A general-purpose person detector (e.g. COCO-trained YOLO11).
+
+    Why it exists: our trained model learned "person" from mostly whole-body photos. A worker
+    standing behind a wall shows only the upper body, and then the trained model often gives no
+    person box (or a box drawn down the whole wall). A model trained on millions of people finds
+    that worker reliably. Only the 'person' class is used; helmets and vests still come from the
+    trained model (``CombinedDetector``)."""
+
+    def __init__(self, weights: str | Path, *, imgsz: int = 960, conf: float = 0.10, device: str = "cpu") -> None:
+        if imgsz < 32:
+            raise ValueError(f"imgsz must be at least 32, got {imgsz}")
+        if not 0.0 < conf < 1.0:
+            raise ValueError(f"conf must be between 0 and 1, got {conf}")
+        if not is_person_model_ref(str(weights)):
+            raise DetectorError(f"person model not found: {weights}")
+        from ultralytics import YOLO
+
+        self.weights, self.imgsz, self.conf, self.device = str(weights), imgsz, conf, device
+        self._model = YOLO(str(weights))
+        self.names: dict[int, str] = dict(self._model.names)
+        ids = [i for i, n in self.names.items() if n == PERSON]
+        if not ids:
+            raise DetectorError(f"person model has no 'person' class; it knows {sorted(self.names.values())[:10]}")
+        self._person_id = ids[0]
+
+    def detect(self, frame_bgr: np.ndarray) -> list[Detection]:
+        result = self._model.predict(frame_bgr, conf=self.conf, imgsz=self.imgsz, device=self.device,
+                                     classes=[self._person_id], verbose=False)[0]
+        boxes = result.boxes
+        return results_to_detections(
+            self.names, boxes.xyxy.cpu().numpy(), boxes.conf.cpu().numpy(), boxes.cls.cpu().numpy()
+        )
+
+
+class CombinedDetector:
+    """People from ``person_detector``, helmets/vests/forklifts from ``ppe_detector``.
+
+    The PPE model's own person boxes are dropped, so there is exactly one source of people and
+    the tracker never sees two boxes for the same worker."""
+
+    def __init__(self, ppe_detector: FrameDetector, person_detector: FrameDetector) -> None:
+        self.ppe, self.person = ppe_detector, person_detector
+
+    def detect(self, frame_bgr: np.ndarray) -> list[Detection]:
+        others = [d for d in self.ppe.detect(frame_bgr) if d.class_name != PERSON]
+        return others + [d for d in self.person.detect(frame_bgr) if d.class_name == PERSON]

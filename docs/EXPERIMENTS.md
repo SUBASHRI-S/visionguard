@@ -362,3 +362,15 @@ Both clips are in heldout_v2, which is used up for claims, so this shows whether
 - Likely reason (a hypothesis, not tested): SH17 holds only 530 vest boxes in total, and few of them match this case. More of the same kind of photo is not enough; the model needs examples of the specific case.
 - What would test it: labelled frames of the failing cases taken from the tuning clips (not the held-out clips), then new clips for the claim. This costs hand labelling time and is on the roadmap as optional.
 - Known costs of this experiment: SH17 has no forklift class, so forklifts in those photos are unlabelled; the licence is non-commercial, so weights from this run must not be published as a product.
+
+
+## Finding 5: workers who show only the upper body are often not detected as people (2026-11-30)
+
+- **Clip:** a mason behind a brick wall, vest on, bare head, 2160 x 3840, 60 fps (18.6 s). Not part of any held-out set.
+- **What the API reported:** "no violations, 40 to 42 people followed", with 763 to 770 frames of helmet "no" and none of "yes".
+- **What was wrong, found by reading the annotated video:** the trained model's person box for this worker keeps disappearing for seconds at a time, and sometimes covers the whole wall (a box 66 to 71 % of the frame tall around a person who is 27 % tall). The vest is detected steadily. With no steady person box, the tracker cannot keep one id, and a violation needs about 3 s on one id.
+- **Not the cause (tried, kept because they are correct, but they did not change this clip):** the tracker's memory counted in frames instead of seconds (now rescaled by the frame rate, D21), and weak person detections being thrown away before tracking (now kept for the tracker, D22). The result stayed at 42 people.
+- **Same weakness as before:** clip 18689366 (upper bodies behind a wall) already had the white-shirt worker's missing helmet unreported. This is a model-data gap: the training photos show mostly whole bodies.
+- **Evidence that a general person model does not have the gap:** on the same clip a COCO-trained YOLO11n boxes the mason as a short upper-body box (34 % wide, 27 % tall) at confidence 0.89 and 0.66 in the frames where the trained model has nothing. This was measured in a sandbox with the person model only; helmets and vests were not available there.
+- **Change made (D23):** `VG_PERSON_WEIGHTS` / `--person-weights` take people from a general model and helmets and vests from the trained one. It is off by default.
+- **Not yet measured:** whether it opens the expected violations on this clip with the real helmet and vest model, and whether it changes the three held-out clips in either direction. Until that comparison is run, the default stays the trained model's own people.

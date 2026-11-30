@@ -73,7 +73,7 @@ python -m uvicorn backend.main:create_app --factory --port 8000
 ```
 
 `POST /api/v1/analyses` takes a video file (`.mp4 .m4v .mov .avi .mkv .webm`, 200 MB and 10 minutes by default) and returns a job id at once. One job runs at a time in the background; `GET /api/v1/analyses/{id}` shows progress, `POST /api/v1/analyses/{id}/cancel` stops it, and when it succeeds the incidents are listed at `GET /api/v1/incidents?run_id={id}` and the annotated video is at `/api/v1/analyses/{id}/video`. The uploaded source video is deleted when the job ends (`VG_KEEP_UPLOADS=true` keeps it). Optional form fields: `camera_id`, `stride`, `max_seconds`, `open_after_seconds`, `close_after_seconds`, `memory_seconds`, `work_area` and `zones` (polygons as fractions of the frame). `GET /api/v1/model` shows the weights fingerprint and limits. Without `VG_WEIGHTS` these endpoints answer 503 and the rest of the API works as before.
-Other settings: `VG_IMGSZ` (960), `VG_CONF` (0.35), `VG_DEVICE` (cpu), `VG_SAFETY_CONFIG`, `VG_UPLOAD_ROOT`, `VG_MAX_UPLOAD_MB`, `VG_MAX_VIDEO_SECONDS`.
+Other settings: `VG_PERSON_WEIGHTS` (optional: a general person model such as `yolo11s.pt`, downloaded on first use; people come from it and helmets and vests from `VG_WEIGHTS`; see "Finding 5" in `docs/EXPERIMENTS.md`), `VG_IMGSZ` (960), `VG_CONF` (0.35), `VG_DEVICE` (cpu), `VG_SAFETY_CONFIG`, `VG_UPLOAD_ROOT`, `VG_MAX_UPLOAD_MB`, `VG_MAX_VIDEO_SECONDS`.
 
 ## Run the dashboard
 
@@ -87,6 +87,8 @@ npm run dev
 ```
 
 Open http://localhost:5173. The list on the left is the review queue; pick an incident to see where it sits on the video timeline, its saved pictures and its history, and to acknowledge it, resolve it or mark it as a false alarm (your name is recorded). **Connection** sets the API address and key. Start the API from the repository root: saved picture paths are relative to where the video run was started.
+
+To see what the model really outputs at a moment of a video (why a person was missed, whether a helmet was ever seen), run `python -m scripts.inspect_video --video clip.mp4 --weights runs/n_core_imgsz960/weights/best.pt --times 3.2 5.5`. It lists every detection down to confidence 0.05 and saves the pictures under `outputs/inspect`.
 
 The **Analyse** page uploads a video to the API, shows the analysis progress, lets you cancel it, lists the violations it found (each links to the normal review page) and downloads the annotated video. It needs the API started with `VG_WEIGHTS` (see above); without it the page says how to switch analysis on.
 

@@ -23,7 +23,14 @@ def _yolo_factory(settings: Settings):
 
         from pipeline.factory import detector_floor  # the tracker needs the weak person detections too
 
-        return YoloDetector(settings.weights, imgsz=settings.imgsz, conf=detector_floor(settings.conf), device=settings.device)
+        ppe = YoloDetector(settings.weights, imgsz=settings.imgsz, conf=detector_floor(settings.conf), device=settings.device)
+        if settings.person_weights is None:
+            return ppe
+        from pipeline.detector import CombinedDetector, YoloPersonDetector
+
+        people = YoloPersonDetector(settings.person_weights, imgsz=settings.imgsz,
+                                    conf=detector_floor(settings.conf), device=settings.device)
+        return CombinedDetector(ppe, people)
 
     return make
 
@@ -57,7 +64,8 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
             safety_config=_load_safety_config(settings.safety_config) if settings.safety_config.is_file() else None,
             keep_uploads=settings.keep_uploads, min_confidence=settings.conf,
             run_info={"weights": settings.weights.name if settings.weights else "injected", "imgsz": settings.imgsz,
-                      "conf": settings.conf, "device": settings.device})
+                      "conf": settings.conf, "device": settings.device,
+                      "person_weights": settings.person_weights or "same model"})
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

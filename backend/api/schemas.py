@@ -119,6 +119,7 @@ class AnalysisPage(BaseModel):
 class ModelInfo(BaseModel):
     enabled: bool
     weights_name: str | None = None
+    person_weights: str | None = None
     weights_sha256: str | None = None
     imgsz: int | None = None
     conf: float | None = None

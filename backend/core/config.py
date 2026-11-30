@@ -35,6 +35,7 @@ class Settings:
     api_key: str | None = None
     cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
     weights: Path | None = None
+    person_weights: str | None = None  # optional general person model: a file, or e.g. yolo11s.pt
     imgsz: int = 960
     conf: float = 0.35
     device: str = "cpu"
@@ -60,6 +61,12 @@ class Settings:
             raise SettingsError("VG_IMGSZ must be between 32 and 4096")
         if not 0.0 < self.conf < 1.0:
             raise SettingsError("VG_CONF must be between 0 and 1 (exclusive)")
+        if self.person_weights is not None:
+            from pipeline.detector import is_person_model_ref
+
+            if not is_person_model_ref(self.person_weights):
+                raise SettingsError(
+                    "VG_PERSON_WEIGHTS must be an existing file or an official model name such as yolo11s.pt")
         if not self.device.strip():
             raise SettingsError("VG_DEVICE must not be empty")
         if not 1 <= self.max_upload_mb <= 5000:
@@ -80,7 +87,7 @@ class Settings:
         if env.get("VG_CORS_ORIGINS"):
             kwargs["cors_origins"] = tuple(o.strip() for o in env["VG_CORS_ORIGINS"].split(",") if o.strip())
         text = {"VG_WEIGHTS": ("weights", Path), "VG_SAFETY_CONFIG": ("safety_config", Path),
-                "VG_UPLOAD_ROOT": ("upload_root", Path), "VG_DEVICE": ("device", str)}
+                "VG_UPLOAD_ROOT": ("upload_root", Path), "VG_PERSON_WEIGHTS": ("person_weights", str), "VG_DEVICE": ("device", str)}
         numbers = {"VG_IMGSZ": ("imgsz", int), "VG_CONF": ("conf", float), "VG_MAX_UPLOAD_MB": ("max_upload_mb", int),
                    "VG_MAX_VIDEO_SECONDS": ("max_video_seconds", float)}
         for name, (key, kind) in text.items():

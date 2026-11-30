@@ -109,3 +109,42 @@ def test_detector_floor_is_the_trackers_low_threshold_but_never_above_conf():
 def test_factory_passes_min_confidence_to_the_pipeline():
     options = PipelineOptions(camera_id="c", min_confidence=0.4)
     assert build_pipeline(object(), options=options, fps=30).min_confidence == 0.4
+
+
+# ---- people from a general model, PPE from the trained one
+def test_combined_detector_takes_people_from_the_person_model_only():
+    from pipeline.detector import CombinedDetector
+    from safety.contracts import Box, Detection
+
+    class Fixed:
+        def __init__(self, items):
+            self.items = items
+
+        def detect(self, frame):
+            return list(self.items)
+
+    ppe = Fixed([Detection("person", 0.9, Box(0, 0, 10, 10)), Detection("helmet", 0.8, Box(1, 1, 3, 3)),
+                 Detection("vest", 0.7, Box(2, 2, 8, 8))])
+    people = Fixed([Detection("person", 0.6, Box(0, 0, 50, 90)), Detection("helmet", 0.9, Box(5, 5, 6, 6))])
+    got = CombinedDetector(ppe, people).detect(None)
+    assert sorted((d.class_name, d.confidence) for d in got) == [("helmet", 0.8), ("person", 0.6), ("vest", 0.7)]
+
+
+def test_person_model_reference_rules():
+    from pipeline.detector import is_person_model_ref
+
+    assert is_person_model_ref("yolo11s.pt") and is_person_model_ref("yolov8n.pt")
+    assert not is_person_model_ref("yolo11.pt") and not is_person_model_ref("evil.pt")
+    assert not is_person_model_ref("http://example.com/yolo11s.pt")
+
+
+def test_person_weights_setting_is_validated(tmp_path):
+    from backend.core.config import Settings, SettingsError
+
+    assert Settings.from_env({"VG_PERSON_WEIGHTS": "yolo11s.pt"}).person_weights == "yolo11s.pt"
+    weights = tmp_path / "p.pt"
+    weights.write_bytes(b"x")
+    assert Settings.from_env({"VG_PERSON_WEIGHTS": str(weights)}).person_weights == str(weights)
+    with pytest.raises(SettingsError):
+        Settings.from_env({"VG_PERSON_WEIGHTS": "downloads/unknown.pt"})
+    assert Settings().person_weights is None

@@ -248,5 +248,5 @@ def model_info(request: Request, settings: Settings = Depends(get_settings)) -> 
                 digest.update(block)
         cached = request.app.state.weights_sha256 = digest.hexdigest()
     return info.model_copy(update={
-        "weights_name": settings.weights.name, "weights_sha256": cached, "imgsz": settings.imgsz,
+        "weights_name": settings.weights.name, "person_weights": settings.person_weights, "weights_sha256": cached, "imgsz": settings.imgsz,
         "conf": settings.conf, "device": settings.device})
