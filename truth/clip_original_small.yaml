@@ -1,0 +1,35 @@
+# Labelled by watching the clip (1080 x 1920, 30 fps, 18.6 s): bricklayers behind a wall.
+# Regions are x1, y1, x2, y2 as fractions of the frame. Times are seconds.
+clip: clip_original_small
+episodes:
+  - id: mason-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 18.6
+    region: [0.15, 0.0, 0.90, 0.45]
+    note: bare head, whole clip, top centre; vest worn
+  - id: bottom-worker-1
+    rule: no_helmet
+    start: 1.2
+    end: 2.9
+    region: [0.0, 0.45, 1.0, 1.0]
+    note: close to the camera, back of a bare head (1.2-2.0 s), then a black beanie while bending (2.1-2.9 s)
+  - id: bottom-worker-2
+    rule: no_helmet
+    start: 7.8
+    end: 9.5
+    region: [0.0, 0.45, 0.7, 1.0]
+    note: black beanie, bending at the bottom left, partly at the left edge
+  - id: bottom-worker-3
+    rule: no_helmet
+    start: 11.8
+    end: 13.5
+    region: [0.0, 0.45, 0.7, 1.0]
+    note: black beanie again, same place
+  - id: right-edge-worker
+    rule: no_helmet
+    start: 0.3
+    end: 13.8
+    region: [0.78, 0.0, 1.0, 0.7]
+    unclear: true
+    note: only a sliver of a second worker shows at the right edge, in bursts; not judged either way

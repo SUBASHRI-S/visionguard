@@ -90,6 +90,8 @@ Open http://localhost:5173. The list on the left is the review queue; pick an in
 
 To see what the model really outputs at a moment of a video (why a person was missed, whether a helmet was ever seen), run `python -m scripts.inspect_video --video clip.mp4 --weights runs/n_core_imgsz960/weights/best.pt --times 3.2 5.5`. It lists every detection down to confidence 0.05 and saves the pictures under `outputs/inspect`.
 
+To measure instead of guess, record a clip once and replay it against hand-labelled violations: `python -m scripts.record_detections clip.mp4`, then `python -m scripts.replay_eval --set open_after_seconds=1,1.5,2,3`. It reports caught, missed, false alarms and duplicates, and says why each miss happened. See `docs/REPLAY_EVALUATION.md`.
+
 The **Analyse** page uploads a video to the API, shows the analysis progress, lets you cancel it, lists the violations it found (each links to the normal review page) and downloads the annotated video. It needs the API started with `VG_WEIGHTS` (see above); without it the page says how to switch analysis on.
 
 ## Run everything with Docker
