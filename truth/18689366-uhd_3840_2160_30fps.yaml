@@ -1,0 +1,43 @@
+# Labelled by watching the clip (3840 x 2160, 30 fps, 10 s): masons behind a stone wall. NOT used for training.
+# Nobody wears a hard hat or a hi-vis vest: caps, a neck gaiter and bare heads only.
+# Regions are x1, y1, x2, y2 as fractions of the frame (approximate: people move a little). Times are seconds.
+clip: 18689366-uhd_3840_2160_30fps
+episodes:
+  - id: left-mason-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 10.0
+    region: [0.0, 0.15, 0.36, 0.65]
+    note: dark cap and neck gaiter, grey-white shirt, left of frame
+  - id: left-mason-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 10.0
+    region: [0.0, 0.15, 0.36, 0.65]
+    note: grey-white raglan shirt, no vest
+  - id: middle-mason-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 10.0
+    region: [0.45, 0.15, 0.76, 0.65]
+    note: blue cap with neck cover, grey shirt
+  - id: middle-mason-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 10.0
+    region: [0.45, 0.15, 0.76, 0.65]
+    note: grey shirt, no vest
+  - id: right-workers-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 10.0
+    region: [0.74, 0.25, 1.0, 0.65]
+    unclear: true
+    note: two workers in caps partly hidden by the wall and at the right edge; clearly no helmet when visible but only head and shoulders
+  - id: right-workers-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 10.0
+    region: [0.74, 0.25, 1.0, 0.65]
+    unclear: true
+    note: same two workers, torso mostly hidden by the wall

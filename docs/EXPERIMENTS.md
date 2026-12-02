@@ -414,3 +414,27 @@ It is not drawn or counted. This removes part of the false alarm only where the 
 **Not solved:** vests the model never detects. The real fix is data: label small, distant hi-vis workers (the false
 alarms collected by the replay evaluation are the queue) and fine-tune, accepting the new weights only if the replay
 score across labelled clips does not get worse.
+
+## Experiment 5 - fine-tuning with corrected hard video frames (`n_core_sh17_hard`): REJECTED by the replay gate
+
+**Change:** one change from `n_core_sh17_imgsz960`: 28 hand-corrected frames from three clips (12098511, 154950, 13715751) added to train, each repeated 8 times (`datasets/hard_frames.py`, dataset version `33a0cf27bb90`). Same model, image size, epochs, batch and seed. Kaggle T4.
+
+**Standard test split (200 images):** mAP50 0.906, mAP50-95 0.700, vest recall 0.926 - the same as `n_core_imgsz960` (mAP50-95 0.704). The ordinary benchmark shows no harm.
+
+**Replay evaluation on four labelled clips (11 episodes, `open_after_seconds=3`):**
+
+| Model | Caught | Missed | False alarms | Duplicates | Mean delay |
+|---|---|---|---|---|---|
+| `n_core_imgsz960` (current) | 6 / 11 | 5 | 1 | 2 | 2.3 s |
+| `n_core_sh17_hard` | 4 / 11 | 7 | 0 | 2 | 1.8 s |
+
+- The one false alarm that went away (`no_vest` on clip 12098511) is on a clip the new model trained on, so it proves nothing.
+- On the two clips it never trained on (14493704, 18689366) the new model caught nothing new. On 14493704 it now answers "helmet: yes" on 193 frames of the straw-hat worker and 74 frames of the green-cap worker: hats and caps are read as helmets.
+- On `clip_original_small` the bare-headed mason (caught by the current model) is missed: helmet answers no=142, yes=3, unknown=466.
+- Correct extra catches on the training clips (`no_vest` on a second person in 154950 and 13715751) are not counted as evidence, for the same reason.
+
+**Decision:** not accepted. The gate says a new model must not be worse on the labelled clips; it is. `n_core_imgsz960` stays the default.
+
+**Likely reasons (not proven):** 28 frames from 3 clips is a very narrow sample, and repeating each 8 times lets the model memorise it (224 near-identical copies among a few thousand photos). Most of the helmet labels in those frames are "yes, yellow helmet", with only two cap frames as counter-examples, which can tilt the model towards "a hat on a head is a helmet". 11 episodes is also a small test: a 2-episode difference is real but not statistically strong.
+
+**What this shows about the method:** the ordinary test split could not tell these two models apart (0.700 vs 0.704). The replay evaluation on labelled video could, and stopped a worse model from shipping.

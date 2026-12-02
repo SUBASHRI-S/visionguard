@@ -1,0 +1,36 @@
+# Labelled by watching the clip (50 fps, 10 s): a forklift driver and a warehouse worker. Third-party stock footage.
+# Both wear black caps (not hard hats) and dark clothing, no vests.
+# Regions are x1, y1, x2, y2 as fractions of the frame (approximate). Times are seconds.
+clip: 154950-809834548_medium
+episodes:
+  - id: driver-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 10.0
+    region: [0.0, 0.05, 0.42, 0.70]
+    note: black cap, seated on the forklift
+  - id: driver-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 10.0
+    region: [0.0, 0.05, 0.42, 0.70]
+    note: black polo shirt
+  - id: standing-worker-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 10.0
+    region: [0.50, 0.10, 0.92, 1.0]
+    note: black cap, standing by the pallets
+  - id: standing-worker-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 10.0
+    region: [0.50, 0.10, 0.92, 1.0]
+    note: black shirt and grey overalls
+  - id: forklift-close-to-worker
+    rule: forklift_proximity
+    start: 4.0
+    end: 10.0
+    region: [0.0, 0.05, 0.92, 1.0]
+    unclear: true
+    note: the worker stands within a couple of metres of the moving forklift; the true distance cannot be measured from the footage

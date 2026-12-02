@@ -1,0 +1,38 @@
+# Labelled by watching the clip (1080 x 1920 portrait, 30 fps, 10 s): steel-frame deck. NOT used for training.
+# Nobody wears a hard hat: a grey cap, a straw hat, a green cap, a welding mask. Nobody wears a vest-style
+# hi-vis garment except possibly the kneeling man's beige work shirt with reflective strips (unclear).
+# Regions are x1, y1, x2, y2 as fractions of the frame (approximate). Times are seconds.
+clip: 14493704_1080_1920_30fps
+episodes:
+  - id: straw-hat-worker-no-helmet
+    rule: no_helmet
+    start: 5.0
+    end: 10.0
+    region: [0.35, 0.35, 1.0, 1.0]
+    note: wide straw hat, back to the camera, close; a hat is not a helmet
+  - id: green-cap-worker-no-helmet
+    rule: no_helmet
+    start: 7.0
+    end: 10.0
+    region: [0.15, 0.35, 0.80, 1.0]
+    note: green cap, striped shirt, back to the camera, close
+  - id: left-standing-worker-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 3.0
+    region: [0.05, 0.40, 0.45, 0.80]
+    unclear: true
+    note: grey cap while working at the beam, small; only the first seconds
+  - id: workers-no-vest
+    rule: no_vest
+    start: 5.0
+    end: 10.0
+    region: [0.15, 0.35, 1.0, 1.0]
+    note: plain shirts on every visible worker
+  - id: kneeling-worker-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 4.0
+    region: [0.30, 0.50, 0.65, 0.85]
+    unclear: true
+    note: beige work shirt with reflective strips, arguably high-visibility clothing (not judged either way)

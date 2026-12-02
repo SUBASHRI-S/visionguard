@@ -200,3 +200,106 @@ def extend_dataset(
         pool_size=len(pool),
         dropped_duplicates=[p.name for p in dropped],
     )
+
+
+# ----------------------------------------------------------------------------- hard negatives
+# Photos where a person's head is visible but the SH17 authors labelled no helmet and no vest: caps, bare
+# heads, hoods, beanies. For the detector these are clean "this head is NOT a helmet" examples, taken from
+# labels that already exist (nobody hand-labels or guesses anything for them).
+NEGATIVE_NEEDS = ("person", "head")
+NEGATIVE_FORBIDS = ("helmet", "safety-vest", "safety-suit", "medical-suit")
+
+
+def is_negative(label_text: str) -> bool:
+    ids = {line.split()[0] for line in label_text.splitlines() if line.strip()}
+    need = {str(SH17_CLASS_NAMES.index(n)) for n in NEGATIVE_NEEDS}
+    forbid = {str(SH17_CLASS_NAMES.index(n)) for n in NEGATIVE_FORBIDS}
+    return need <= ids and not (ids & forbid)
+
+
+def find_negatives(sh17_root: Path) -> list[Path]:
+    found = []
+    for image in sorted((sh17_root / "images").iterdir()):
+        if image.suffix.lower() not in IMAGE_EXTENSIONS:
+            continue
+        label = sh17_root / "labels" / f"{image.stem}.txt"
+        if label.exists() and is_negative(label.read_text()):
+            found.append(image)
+    return found
+
+
+def extend_with_negatives(
+    base_dir: Path,
+    sh17_root: Path,
+    out_dir: Path,
+    *,
+    max_images: int = 600,
+    max_side: int = 1280,
+    seed: int = 42,
+    hash_threshold: int = 4,
+) -> ExtendResult:
+    """Copy ``base_dir`` (a core_sh17 dataset) and add head-visible, helmet-free SH17 photos to train."""
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise FileExistsError(f"{out_dir} is not empty; choose a new output folder")
+    base = json.loads((base_dir / "manifest.json").read_text())
+    if base["profile"] != "core_sh17":
+        raise ValueError("the base dataset must use the 'core_sh17' profile")
+    names: list[str] = base["class_names"]
+    id_map = sh17_id_map()
+    already = set(base.get("sh17_files", []))
+
+    pool = [p for p in find_negatives(sh17_root) if p.name not in already]
+    order = pool[:]
+    random.Random(seed).shuffle(order)
+    guarded = [dhash(p) for split in ("val", "test") for p in sorted((base_dir / "images" / split).iterdir())]
+    selected: list[Path] = []
+    dropped: list[Path] = []
+    for image in order:
+        if len(selected) >= max_images:
+            break
+        value = dhash(image)
+        if any(hamming(value, other) <= hash_threshold for other in guarded):
+            dropped.append(image)
+            continue
+        selected.append(image)
+    selected.sort()
+
+    shutil.copytree(base_dir / "images", out_dir / "images")
+    shutil.copytree(base_dir / "labels", out_dir / "labels")
+    instances = dict.fromkeys(names, 0)
+    kept: list[Path] = []
+    for image in selected:
+        text = remap_label_text((sh17_root / "labels" / f"{image.stem}.txt").read_text(), id_map)
+        if not text:
+            continue
+        stem = f"sh17neg_{image.stem}"
+        _shrink(image, out_dir / "images" / "train" / f"{stem}.jpg", max_side)
+        (out_dir / "labels" / "train" / f"{stem}.txt").write_text(text)
+        for line in text.splitlines():
+            instances[names[int(line.split()[0])]] += 1
+        kept.append(image)
+
+    counts = json.loads(json.dumps(base["counts"]))
+    counts["train"]["images"] += len(kept)
+    for name, number in instances.items():
+        counts["train"]["instances"][name] += number
+    manifest = {
+        "dataset": base["dataset"] + " + SH17 head-visible negatives",
+        "profile": "core_sh17_neg",
+        "class_names": names,
+        "base_dataset_version": base["dataset_version"],
+        "sh17_licence": "CC BY-NC-SA 4.0",
+        "negative_selection": {
+            "rule": "SH17 photos with a person and a head box and no helmet, safety-vest, safety-suit or medical-suit box",
+            "seed": seed, "max_images": max_images, "max_side": max_side, "hash_threshold": hash_threshold,
+            "pool_size": len(pool), "dropped_near_duplicates": len(dropped), "added_images": len(kept),
+            "added_instances": instances,
+        },
+        "counts": counts,
+        "sh17_negative_files": [p.name for p in kept],
+    }
+    manifest["dataset_version"] = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:12]
+    (out_dir / "data.yaml").write_text(_data_yaml(out_dir, names))
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
+    return ExtendResult(manifest=manifest, selected=[p.name for p in kept], pool_size=len(pool),
+                        dropped_duplicates=[p.name for p in dropped])

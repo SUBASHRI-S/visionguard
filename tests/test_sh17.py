@@ -171,3 +171,39 @@ def test_training_check_accepts_the_extended_dataset(make_dataset, make_image, t
     (versions / f"{version}.json").write_text(json.dumps(result.manifest))
     found = check_dataset("core_sh17", version, processed, versions)
     assert found["dataset_version"] == version
+
+
+# ---------------------------------------------------------------- head-visible negatives
+def test_is_negative_needs_person_and_head_and_no_ppe():
+    from datasets.sh17 import is_negative
+
+    person, head, helmet, vest = "0", "12", "10", "16"
+    box = " 0.5 0.5 0.1 0.1\n"
+    assert is_negative(person + box + head + box)
+    assert not is_negative(person + box)  # no visible head labelled
+    assert not is_negative(person + box + head + box + helmet + box)
+    assert not is_negative(person + box + head + box + vest + box)
+    assert not is_negative("")
+
+
+def test_negatives_are_added_to_train_only_with_head_free_of_helmet(make_dataset, make_image, tmp_path):
+    from datasets.sh17 import extend_with_negatives
+
+    base = _base(make_dataset, tmp_path)
+    root = _sh17(make_image, tmp_path, [("ppe", 300, SH17_LABEL, (64, 64))]
+                 + [(f"cap{i}", 310 + i, "0 0.5 0.5 0.3 0.6\n12 0.5 0.3 0.1 0.1\n3 0.5 0.3 0.05 0.05\n", (64, 64))
+                    for i in range(4)])
+    core_sh17 = tmp_path / "core_sh17"
+    extend_dataset(base, root, core_sh17, max_images=5, seed=1)
+    out = tmp_path / "core_sh17_neg"
+    result = extend_with_negatives(core_sh17, root, out, max_images=3, seed=1)
+    m = result.manifest
+    assert m["profile"] == "core_sh17_neg" and m["negative_selection"]["pool_size"] == 4
+    assert m["negative_selection"]["added_images"] == 3
+    assert m["negative_selection"]["added_instances"]["helmet"] == 0
+    assert m["negative_selection"]["added_instances"]["person"] == 3
+    added = sorted((out / "labels" / "train").glob("sh17neg_*.txt"))
+    assert len(added) == 3 and added[0].read_text().splitlines() == ["0 0.5 0.5 0.3 0.6"]
+    assert not list((out / "labels" / "val").glob("sh17neg_*"))
+    with pytest.raises(ValueError):
+        extend_with_negatives(base, root, tmp_path / "x")  # base must be core_sh17

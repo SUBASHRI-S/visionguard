@@ -1,0 +1,77 @@
+{
+  "run_name": "n_core_sh17_hard",
+  "split": "val",
+  "profile": "core_sh17_hard",
+  "dataset_version": "33a0cf27bb90",
+  "class_names": [
+    "person",
+    "helmet",
+    "vest",
+    "forklift"
+  ],
+  "images": 160,
+  "instances": 887,
+  "weights": "runs/n_core_sh17_hard/weights/best.pt",
+  "weights_sha256": "57960c425e5e63e3cb666d566ac96990abee39c38af5dfc2cd04c2442121049d",
+  "overall": {
+    "precision": 0.9719784078585931,
+    "recall": 0.9045073449890151,
+    "map50": 0.9447728853487418,
+    "map50_95": 0.7428770018248005
+  },
+  "per_class": {
+    "person": {
+      "instances": 338,
+      "precision": 0.9797118081985519,
+      "recall": 0.9497041420118343,
+      "map50": 0.9786135069017082,
+      "map50_95": 0.8440902668067618
+    },
+    "helmet": {
+      "instances": 236,
+      "precision": 0.9654332249628172,
+      "recall": 0.8284230162380659,
+      "map50": 0.8999968657631903,
+      "map50_95": 0.7511267003863555
+    },
+    "vest": {
+      "instances": 254,
+      "precision": 0.9873875432423241,
+      "recall": 0.9246479844180248,
+      "map50": 0.9623220323309297,
+      "map50_95": 0.7808787866204743
+    },
+    "forklift": {
+      "instances": 59,
+      "precision": 0.9553810550306794,
+      "recall": 0.9152542372881356,
+      "map50": 0.9381591363991387,
+      "map50_95": 0.5954122534856106
+    }
+  },
+  "speed_ms": {
+    "preprocess": 2.7689860062594107,
+    "inference": 9.743951093741998,
+    "postprocess": 1.604907043753201
+  },
+  "settings": {
+    "imgsz": 960,
+    "batch": 16,
+    "conf": 0.001,
+    "iou": 0.6
+  },
+  "device": "0",
+  "git": {
+    "commit": "a451acbd8fade03e6ecea3d34b7eaa817fd53b4c",
+    "dirty": true
+  },
+  "environment": {
+    "python": "3.13.16",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "torch": "2.11.0+cu130",
+    "ultralytics": "8.4.216",
+    "cuda_available": true,
+    "gpu_name": "Tesla T4"
+  },
+  "evaluated_at": "2026-12-02T09:39:15+00:00"
+}
