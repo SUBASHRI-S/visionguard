@@ -483,3 +483,37 @@ def test_min_confidence_must_be_between_zero_and_one(bad):
     with pytest.raises(ValueError):
         VideoPipeline(Scripted([]), SafetyEngine.from_config(None), PersonTracker(), IncidentTracker(),
                       camera_id="c", min_confidence=bad)
+
+
+# ---------------------------------------------------------------- weak PPE is "unsure", not "absent"
+
+def _weak(det, conf):
+    return Detection(det.class_name, conf, det.box)
+
+
+def _no_vest_pipeline(script):
+    pipeline = VideoPipeline(
+        Scripted(script),
+        SafetyEngine.from_config({"enabled_rules": ["no_vest"], "ppe": {"vest_min_confidence": 0.35}}),
+        PersonTracker(),
+        IncidentTracker(TemporalConfig(open_after_frames=3, close_after_frames=4, track_lost_seconds=0.5)),
+        camera_id="cam",
+    )
+    pipeline.min_confidence = 0.35
+    return pipeline
+
+
+def test_a_faint_vest_makes_the_answer_unsure_instead_of_no_vest():
+    p = person()
+    pipeline = _no_vest_pipeline([[p, helmet_on(p), _weak(vest_on(p), 0.2)]] * 8)
+    results = run_frames(pipeline, 8)
+    assert all(r.statuses[0].vest == "unknown" for r in results)
+    assert not any(t.kind == "opened" for r in results for t in r.transitions)
+    assert all(d.class_name != "vest" for r in results for d in r.detections)  # still not drawn or counted
+
+
+def test_no_vest_at_all_still_opens_an_incident():
+    p = person()
+    pipeline = _no_vest_pipeline([[p, helmet_on(p)]] * 8)
+    results = run_frames(pipeline, 8)
+    assert [t.kind for r in results for t in r.transitions] == ["opened"]

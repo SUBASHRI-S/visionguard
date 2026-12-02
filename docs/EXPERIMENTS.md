@@ -391,3 +391,26 @@ Same settings as the v2 comparison above (conf 0.35, `chosen.yaml`, open after 3
 - **Speed:** about 242 ms per frame for detection on CPU with both models (the trained model alone was about 172 ms on a larger frame in the earlier run; not a controlled benchmark).
 - **Masonry clip:** 1 no_helmet incident on the mason from 3.5 s to the end, one continuous track (559 frames), vest "yes" on all frames. Before: none.
 - **Decision:** the person model is now the default (D23). Switch it off with `VG_PERSON_WEIGHTS=off` or `--person-weights none`. Open: the duplicate-episode problem, caps read as helmets, and the orange shirt/vest cases.
+
+## Finding 6 - the vest model misses vests on small, distant workers (negative result for a crop second look)
+
+Found with the replay evaluation on held-out clip `12098511` (six workers far from the camera, all wearing a
+helmet and an orange vest, so the correct answer is **no incidents**). At the then-default settings the pipeline
+raised one false `no_vest` alarm.
+
+`scripts/inspect_video` at 0.5 s, 4 s and 8 s: 5 people, 5 strong helmets (0.69-0.91), but only 1-2 strong vests
+(0.43-0.77); the other vests were weak (0.07-0.20) or not detected at all. People are only 40-62 px wide in a
+640 x 360 clip, and the vests carry harness straps.
+
+**Hypothesis tried:** re-run the model on an enlarged crop of each person (`scripts/crop_probe`).
+**Result: worse.** Vest confidence on crops was 0.00 for every person, including the one the whole frame found at
+0.77, and helmet confidence fell from 0.84 to 0.11. The model was trained on whole scenes; a person filling the
+image is outside what it has seen. Not built into the pipeline.
+
+**Kept:** faint helmet/vest detections (below the judging confidence) are no longer thrown away before the rules.
+A faint vest on a torso now gives "unsure" for the vest instead of "no vest" (`ppe.vest_min_confidence: 0.35`).
+It is not drawn or counted. This removes part of the false alarm only where the model produced some evidence at all.
+
+**Not solved:** vests the model never detects. The real fix is data: label small, distant hi-vis workers (the false
+alarms collected by the replay evaluation are the queue) and fine-tune, accepting the new weights only if the replay
+score across labelled clips does not get worse.

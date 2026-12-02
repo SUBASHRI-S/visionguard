@@ -23,3 +23,7 @@ annotated_small.mp4
 person_small.mp4
 latest_report.md
 latest_incidents.jsonl
+
+data/train_hard/
+data/hard/
+data/hard2/

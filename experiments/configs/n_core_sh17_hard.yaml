@@ -1,0 +1,19 @@
+# Experiment 5. One change from n_core_sh17_imgsz960: our corrected hard video frames are added to TRAIN
+# (datasets/hard_frames.py, 28 frames x 8 repeats). Model, image size, epochs, batch, seed: unchanged.
+# The Kaggle notebook (notebooks/kaggle_n_core_sh17_hard.ipynb) writes the real dataset version into this file.
+# Accept the new weights only if the replay evaluation (scripts/replay_eval) is not worse on the labelled clips.
+name: n_core_sh17_hard
+model: yolo11n.pt
+dataset:
+  profile: core_sh17_hard
+  version: "000000000000"
+train:
+  epochs: 100
+  imgsz: 960
+  batch: 16
+  patience: 30
+  workers: 2
+  seed: 42
+mlflow:
+  tracking_uri: sqlite:///mlflow.db
+  experiment: visionguard

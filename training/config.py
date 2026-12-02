@@ -14,7 +14,7 @@ import yaml
 from datasets.construction_ppe import PROFILES
 
 # core_sh17 = core plus SH17 training photos (datasets/sh17.py); built by scripts/extend_with_sh17.py
-VALID_PROFILES = sorted({*PROFILES, "core_sh17"})
+VALID_PROFILES = sorted({*PROFILES, "core_sh17", "core_sh17_hard"})
 
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 VERSION_RE = re.compile(r"^[0-9a-f]{12}$")

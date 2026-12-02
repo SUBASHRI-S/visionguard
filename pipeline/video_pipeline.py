@@ -25,7 +25,7 @@ import numpy as np
 from incidents.memory import PPEMemory
 from incidents.temporal import IncidentTracker, Transition
 from pipeline.detector import FrameDetector
-from safety.contracts import PERSON, Detection, PPEStatus
+from safety.contracts import HELMET, PERSON, VEST, Detection, PPEStatus
 from safety.engine import SafetyEngine
 from safety.events import Event
 from safety.zones import Zone, point_in_polygon
@@ -91,6 +91,9 @@ class VideoPipeline:
         t2 = perf_counter()
         floor = self.min_confidence
         strong = (lambda d: True) if floor is None else (lambda d: d.confidence >= floor)
+        # Weak helmet/vest detections are not drawn or counted, but the rules still see them: a faint vest
+        # on someone's torso means "the model is unsure", which must not be reported as "no vest".
+        weak_ppe = [d for d in detections if d.class_name in (HELMET, VEST) and not strong(d)]
         detections = [d for d in detections if strong(d)]
         outside: list[tuple[Detection, int | None]] = []
         kept = []
@@ -103,7 +106,7 @@ class VideoPipeline:
                 outside.append((p, all_track_ids.get(i)))
         # the engine numbers people in the order they appear, so renumber the track ids to match
         track_ids = {new: all_track_ids[old] for new, old in enumerate(kept) if old in all_track_ids}
-        engine_detections = [d for d in detections if d.class_name != PERSON] + [persons[i] for i in kept]
+        engine_detections = [d for d in detections if d.class_name != PERSON] + weak_ppe + [persons[i] for i in kept]
         ctx = self.engine.build_context(
             engine_detections, camera_id=self.camera_id, frame_index=frame_index, timestamp=timestamp,
             frame_width=width, frame_height=height, zones=self.zones, track_ids=track_ids,

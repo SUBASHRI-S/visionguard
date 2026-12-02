@@ -7,6 +7,7 @@
 # video gives the same answer at 360p, 720p or 1080p. See tests/test_resolution_scaling.py.
 ppe:
   helmet_min_confidence: 0.60
+  vest_min_confidence: 0.35   # a matched vest weaker than this means "unsure", never "no vest"
   reference_height_px: 360
 zone:
   reference_height_px: 360
