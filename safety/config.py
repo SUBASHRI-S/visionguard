@@ -65,6 +65,12 @@ class PPEConfig:
     operator_containment: float = 0.7    # share of a person inside a forklift box to call them operator
     helmet_min_confidence: float = 0.0   # matched helmet weaker than this -> 'unknown' (0 = off)
     vest_min_confidence: float = 0.0     # same for vests
+    # A "person" box that touches the top of the frame, is shorter than this share of the frame height AND
+    # narrower than this share of the frame width is only a sliver of something (a jacket on a hook): not judged.
+    # 0 = off. The width limit keeps real upper bodies behind a wall (wide and short) judged.
+    fragment_max_height_fraction: float = 0.0
+    fragment_max_width_fraction: float = 0.08
+    fragment_edge_fraction: float = 0.05  # "touches the top" = starts within this share of the frame height
     # None: the *_px values are plain pixels. A number: they were set for a frame this tall and are
     # scaled to the frame being judged, so the same video gives the same answer at any resolution.
     reference_height_px: float | None = None
@@ -84,6 +90,7 @@ class PPEConfig:
             "vest_overlap_threshold", "helmet_min_width_ratio", "helmet_max_width_ratio",
             "min_person_confidence", "max_occlusion", "operator_containment",
             "helmet_min_confidence", "vest_min_confidence",
+            "fragment_max_height_fraction", "fragment_max_width_fraction", "fragment_edge_fraction",
         ):
             unit(name)
         unit("min_person_height_px", 0.0, 10000.0)

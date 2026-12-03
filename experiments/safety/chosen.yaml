@@ -8,6 +8,8 @@
 ppe:
   helmet_min_confidence: 0.60
   vest_min_confidence: 0.35   # a matched vest weaker than this means "unsure", never "no vest"
+  fragment_max_height_fraction: 0.30   # a person box at the top edge, shorter than 30% of the frame AND
+  fragment_max_width_fraction: 0.08    # narrower than 8% of the frame is a sliver (jacket on a hook): not judged
   reference_height_px: 360
 zone:
   reference_height_px: 360

@@ -137,6 +137,13 @@ def associate(
             general.append("person too small to judge")
         if _occlusion(index, person_boxes) > config.max_occlusion:
             general.append("person mostly hidden by another person")
+        if (
+            config.fragment_max_height_fraction > 0
+            and box.y1 <= config.fragment_edge_fraction * frame_height
+            and box.height < config.fragment_max_height_fraction * frame_height
+            and box.width < config.fragment_max_width_fraction * frame_width
+        ):
+            general.append("only a fragment is visible at the top edge")
 
         helmet_reasons = list(general)
         if box.y1 <= edge_margin:

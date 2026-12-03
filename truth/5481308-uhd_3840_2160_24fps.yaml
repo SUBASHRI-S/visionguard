@@ -1,0 +1,30 @@
+# Labelled by watching the clip (3840 x 2160, 24 fps, 6.7 s): two carpenters in a workshop, third-party stock footage.
+# Neither wears a helmet (one bare head, one head down under a hood) and neither wears a vest.
+# A dark jacket hangs on a hook at the top centre: it is NOT a person, so any incident on it is a false alarm.
+# Regions are x1, y1, x2, y2 as fractions of the frame (approximate: both move). Times are seconds.
+clip: 5481308-uhd_3840_2160_24fps
+episodes:
+  - id: standing-man-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 6.6
+    region: [0.50, 0.0, 0.90, 1.0]
+    note: green T-shirt, beard, bare head, looking up at the hoist
+  - id: standing-man-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 6.6
+    region: [0.50, 0.0, 0.90, 1.0]
+    note: green T-shirt, tool belt, no vest
+  - id: bending-man-no-helmet
+    rule: no_helmet
+    start: 0.0
+    end: 6.6
+    region: [0.0, 0.25, 0.62, 1.0]
+    note: blue hooded top, bare head, bending over the timber
+  - id: bending-man-no-vest
+    rule: no_vest
+    start: 0.0
+    end: 6.6
+    region: [0.0, 0.25, 0.62, 1.0]
+    note: blue hooded top, tool belt, no vest

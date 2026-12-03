@@ -472,3 +472,29 @@ to reproduce the verdict.
 
 **Still open:** small distant vests, hats read as helmets, 1.7 s exposures against a 3 s rule, duplicates after a track id
 change.
+
+## Finding 7 - a jacket on a hook was judged as a person (fix: fragments at the top edge are not judged)
+
+Clip `5481308-uhd_3840_2160_24fps` (two carpenters, nobody in a helmet or vest). The replay gate caught all 4 real
+episodes but also one false alarm: `no_vest` on track 5 at 2.0 s. `scripts/inspect_recording` showed the cause: a dark
+jacket hanging at the top of the frame is detected as a person with confidence 0.69-0.77 (so a confidence floor does
+not remove it), 5-6% of the frame wide and 27-28% tall, starting at the top edge. The two real people are 13-22% wide
+and 40-91% tall.
+
+**First attempt - rejected by the replay check:** "touches the top and is shorter than 30% of the frame" removed the jacket
+(false alarms 2 -> 1) but also hid the bare-headed mason in `clip_original_small`, a real upper body behind a wall that
+is also short and cut by the top edge (514 frames flagged as fragments). Caught episodes fell 18/23 -> 17/23, so the rule
+failed the "must not lose a catch" test and was not accepted.
+
+**Rule now:** a person box that starts within 5% of the top of the frame, is shorter than 30% of the frame height **and
+narrower than 8% of the frame width** is a sliver and is not judged (`ppe.fragment_max_height_fraction: 0.30`,
+`fragment_max_width_fraction: 0.08`, `fragment_edge_fraction: 0.05`). A wide, short upper body (the mason) stays judged;
+a thin sliver (the jacket, 5-6% wide) does not.
+
+**Honest limits:** the thresholds were read off two examples (the jacket and the mason), so they are hypotheses. They are
+checked by replaying all seven labelled clips with and without the rule: it must not lose a single caught episode.
+
+**Result of the second version (seven labelled clips, `n_core_sh17_neg` recordings, `open_after_seconds=3`):** the
+jacket false alarm on 5481308 is gone, the bare-headed mason in `clip_original_small` is caught again, and no other
+episode changed. Episodes caught stay at 18 of 23 (same as without the rule); false alarms fall from 2 to 1. The one
+remaining false alarm is the missed small vest on clip 12098511 (Finding 6). Accepted.

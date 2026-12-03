@@ -207,3 +207,47 @@ def test_weak_vest_match_becomes_unknown_when_a_minimum_is_set():
 def test_min_confidence_validated():
     with pytest.raises(SafetyConfigError):
         PPEConfig(helmet_min_confidence=1.5)
+
+
+# ---------------------------------------------------------------- fragments at the top edge (a jacket on a hook)
+FRAGMENT_CONFIG = PPEConfig(fragment_max_height_fraction=0.30)
+
+
+def test_short_box_touching_the_top_is_not_judged():
+    jacket = det("person", 400, 0, 460, 200)  # 25% of the 800 px frame tall, 6% of the 1000 px width, at the top edge
+    (status,) = run(jacket, config=FRAGMENT_CONFIG)
+    assert (status.helmet, status.vest) == ("unknown", "unknown")
+    assert "only a fragment is visible at the top edge" in status.reasons
+
+
+def test_the_same_box_is_judged_when_the_check_is_off():
+    jacket = det("person", 400, 0, 460, 200)
+    (status,) = run(jacket)
+    assert status.vest == "no"  # judged as an ordinary person (the head-at-the-edge rule still makes the helmet unsure)
+    assert "only a fragment is visible at the top edge" not in status.reasons
+
+
+def test_a_tall_person_at_the_top_edge_is_still_judged():
+    tall = det("person", 400, 0, 500, 420)  # 52% of the frame: head cut off, but a real person
+    (status,) = run(tall, config=FRAGMENT_CONFIG)
+    assert status.vest == "no"  # torso still judged; only the helmet is unsure
+    assert "only a fragment is visible at the top edge" not in status.reasons
+
+
+def test_a_short_person_away_from_the_top_is_judged_by_the_normal_rules():
+    far = det("person", 400, 300, 450, 500)  # 25% tall but in the middle of the frame
+    (status,) = run(far, config=FRAGMENT_CONFIG)
+    assert "only a fragment is visible at the top edge" not in status.reasons
+
+
+def test_fragment_settings_are_validated():
+    with pytest.raises(SafetyConfigError):
+        PPEConfig(fragment_max_height_fraction=1.5)
+
+
+def test_a_wide_upper_body_at_the_top_edge_is_still_judged():
+    # a worker behind a wall: shoulders and head, cut off by the top of the frame. Short but wide: a real person.
+    upper_body = det("person", 300, 0, 560, 200)  # 26% of the frame width
+    (status,) = run(upper_body, config=FRAGMENT_CONFIG)
+    assert "only a fragment is visible at the top edge" not in status.reasons
+    assert status.vest == "no"

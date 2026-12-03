@@ -117,6 +117,7 @@ const REASON_TEXT: Record<string, string> = {
   "person mostly hidden by another person": "hidden behind someone else",
   "head may be cut off by the top of the frame": "head cut off by the top of the frame",
   "torso may be cut off by the side of the frame": "torso cut off by the side of the frame",
+  "only a fragment is visible at the top edge": "only a fragment at the top edge of the picture (not a whole person)",
   "helmet detection weak": "helmet seen but too faintly",
   "vest detection weak": "vest seen but too faintly",
   "vest not detected now but seen a moment ago": "vest missed this frame but seen just before (not counted as missing)",
