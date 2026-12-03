@@ -438,3 +438,37 @@ score across labelled clips does not get worse.
 **Likely reasons (not proven):** 28 frames from 3 clips is a very narrow sample, and repeating each 8 times lets the model memorise it (224 near-identical copies among a few thousand photos). Most of the helmet labels in those frames are "yes, yellow helmet", with only two cap frames as counter-examples, which can tilt the model towards "a hat on a head is a helmet". 11 episodes is also a small test: a 2-episode difference is real but not statistically strong.
 
 **What this shows about the method:** the ordinary test split could not tell these two models apart (0.700 vs 0.704). The replay evaluation on labelled video could, and stopped a worse model from shipping.
+
+## Experiment 6 - hard negatives from SH17 (`n_core_sh17_neg`): ACCEPTED by the replay gate (small margin)
+
+**Change:** one change from `n_core_sh17_imgsz960`: SH17 photos with a visible head and no helmet, vest or suit
+(caps, hoods, bare heads, labelled by the SH17 authors) added to train as hard negatives
+(`datasets/sh17.py: extend_with_negatives`, up to 600, near-duplicates of val/test dropped). Same model, image size,
+epochs, batch and seed. **No frame from our own test videos was used**, so all six clips are unseen.
+
+**Standard test split (200 images):** mAP50 0.905, mAP50-95 0.702 (current model: 0.704). No difference.
+
+**Replay gate on six labelled clips, 19 scored episodes, `open_after_seconds=3`** (rule fixed in advance:
+caught must not drop and false alarms must not rise; duplicates and delay are reported, not blocking):
+
+| Model | Caught | Missed | False alarms | Duplicates | Mean delay |
+|---|---|---|---|---|---|
+| `n_core_imgsz960` (current) | 12 / 19 | 7 | 1 | 2 | 2.8 s |
+| `n_core_sh17_neg` | 14 / 19 | 5 | 1 | 3 | 3.3 s |
+
+- Gained: the orange-T-shirt worker with no vest (13715751), the standing worker with no vest (154950) and the
+  middle mason's missing helmet (18689366).
+- Lost: the straw-hat worker (14493704): helmet answers no=36, yes=30, unknown=293, i.e. a hat is still sometimes read
+  as a helmet.
+- The false alarm on 12098511 (everyone in a vest) is **not fixed**: it moved from 0.0 s to 5.9 s. Hard negatives
+  teach "this head is not a helmet", not "this small orange vest is a vest".
+- Still missed in both: the green-cap worker (14493704) and the three short bottom workers in `clip_original_small`
+  (each exposed for 1.7 s against a 3 s rule; the helmet answers there are correct).
+
+**Decision:** passes the gate (+3 gained, -1 lost, false alarms equal), so it is the candidate default. The evidence is
+modest: 19 episodes means a net gain of two is weak. The extra duplicate and the 0.5 s longer mean delay are noted, not
+blocking. Run `python -m scripts.model_gate --old outputs/recordings --new outputs/recordings_neg --set open_after_seconds=3`
+to reproduce the verdict.
+
+**Still open:** small distant vests, hats read as helmets, 1.7 s exposures against a 3 s rule, duplicates after a track id
+change.

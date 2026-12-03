@@ -6,7 +6,7 @@ name: n_core_sh17_neg
 model: yolo11n.pt
 dataset:
   profile: core_sh17_neg
-  version: "000000000000"
+  version: "5b040e8b8a38"
 train:
   epochs: 100
   imgsz: 960

@@ -58,3 +58,14 @@ worse than the current one.
   held-out set of the dataset (`docs/HELDOUT_V2.md`) is still the only place with a documented protocol.
 - Settings tuned on the labelled clips will look better on them than on new footage. Keep one labelled
   clip aside that no setting is tuned on.
+
+## Gate for replacing a model (`scripts/model_gate.py`)
+
+Record the same labelled clips with the current and the candidate weights (`scripts/record_detections --out ...`), then:
+
+    python -m scripts.model_gate --old outputs/recordings --new outputs/recordings_candidate --set open_after_seconds=3
+
+Rule, fixed before looking at results: the candidate must catch at least as many labelled episodes and raise no more
+false alarms. Duplicates and mean delay are reported but do not block. ACCEPT = both pass and it gained more than it lost;
+TIE = both pass with equal gains and losses (keep the current model); REJECT = a primary check fails. The report lists
+every episode that moved. A clip used for training is not a fair test for that candidate.
