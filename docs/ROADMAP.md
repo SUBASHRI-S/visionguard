@@ -1,6 +1,6 @@
-﻿# VisionGuard roadmap
+# VisionGuard roadmap
 
-Last updated 2026-12-04. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
+Last updated 2026-12-05. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
 
 ## Done
 
@@ -24,25 +24,41 @@ Last updated 2026-12-04. "Done" means built **and** tested as described in `docs
 | Run | Change from the last one | Test mAP50-95 | Replay gate | Decision |
 |---|---|---|---|---|
 | `n_core_baseline` | First trained model | 0.676 | not built yet | kept |
-| `n_core_imgsz960` | Larger input size (960) | 0.704 | â€” | kept, current default |
-| `n_core_imgsz960_s` (Experiment 3) | YOLO11s instead of YOLO11n | no clear gain | â€” | rejected (2.3x slower, no benefit) |
-| `n_core_sh17` (Experiment 4) | SH17 photos added to train | no gain | â€” | rejected |
-| `n_core_sh17_hard` (Experiment 5) | 28 hand-corrected frames from 3 of our own clips | 0.700 (same) | caught dropped 6/11 â†’ 4/11; gained nothing on unseen clips; started reading hats as helmets | **rejected** |
-| `n_core_sh17_neg` (Experiment 6) | SH17 photos with a visible head and no helmet/vest, added as hard negatives (no frames from our own clips) | 0.702 (same) | caught rose 12/19 â†’ 14/19, false alarms unchanged | **accepted**, current candidate default |
+| `n_core_imgsz960` | Larger input size (960) | 0.704 | — | kept, current default |
+| `n_core_imgsz960_s` (Experiment 3) | YOLO11s instead of YOLO11n | no clear gain | — | rejected (2.3x slower, no benefit) |
+| `n_core_sh17` (Experiment 4) | SH17 photos added to train | no gain | — | rejected |
+| `n_core_sh17_hard` (Experiment 5) | 28 hand-corrected frames from 3 of our own clips | 0.700 (same) | caught dropped 6/11 → 4/11; gained nothing on unseen clips; started reading hats as helmets | **rejected** |
+| `n_core_sh17_neg` (Experiment 6) | SH17 photos with a visible head and no helmet/vest, added as hard negatives (no frames from our own clips) | 0.702 (same) | caught rose 12/19 → 14/19, false alarms unchanged | **accepted**, current candidate default |
 
 The two rejected runs are kept in the record on purpose: a worse model scored the same as a better one on the ordinary
 test split, and only the replay gate on real video told them apart.
 
+## Done this week (2026-12-05)
+
+- **Tiered alert for brief exposures.** `incidents/temporal.py` gained an optional `warn_after_frames` /
+  `warn_after_seconds` threshold below `open_after_frames`. A violation too short to become a full incident now fires a
+  "warned" transition (tier `"warning"`) instead of leaving no trace at all. It is **off by default** and is logged to
+  `incidents.jsonl` and exposed via `ReplayResult.warnings()` for measurement, but is deliberately **not yet** written to
+  the incident store/API/dashboard — doing that without first measuring false alarms across all 7 labelled clips would
+  risk an incident that shows as "closed" but was never properly "opened." 14 new tests in `tests/test_incident_temporal.py`.
+  **Still open:** run it against the real clips, measure false alarms, then decide the default and wire it into the store.
+- **Duplicate incidents after a track-id change.** `incidents/store.py` now links a reappearing track to the incident it
+  probably continues: when a new incident's camera+rule matches one that closed with `end_reason="track_lost"` within
+  `merge_gap_seconds` (default 2.0 s, tunable per `IncidentStore`), the new row's `details["continues_incident_id"]` and
+  the old row's `details["continued_by_incident_id"]` are set. Both rows still exist and are still independently
+  reviewable — this does not merge them into one row or hide either from the list. 7 new tests in `tests/test_incident_store.py`.
+  **Still open:** surface the link in the API/dashboard so a reviewer actually sees "continues case #42" instead of only
+  finding it in `details`.
+- **Reconciled the two detector wrappers.** `inference/detector.py` turned out to be dead code from before the PPE
+  pipeline existed — a generic Ultralytics wrapper used by nothing except its own test (which needed network access and a
+  `bus.jpg` not even committed to the repo). Deleted it and `tests/test_detector.py`, and added
+  `tests/test_pipeline_detector.py` covering the real detector's pure logic (`results_to_detections`, `is_person_model_ref`),
+  which had no direct unit tests before.
+
 ## Not done yet, in the order I would do it
 
-1. **The three missed short exposures (1.7 s against a 3 s rule).** In `clip_original_small`, three bottom workers with no
-   helmet are each visible for only 1.7 s, and the helmet answer is already correct ("no") for the whole time they are
-   visible â€” they are missed only because the rule waits 3 s before opening an incident. Plan: a tiered alert, a lower-severity
-   "brief exposure" warning at about 1.5 s, with the full violation still needing 3 s. Measure false alarms across all 7
-   labelled clips before changing the default.
-2. **Duplicate incidents after a track-id change.** 2 to 3 duplicates show up across the 7 clips when ByteTrack gives a
-   person a new id after an occlusion. The dashboard should recognise this is probably the same person and not report
-   the violation twice.
+1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
+2. **Surface the duplicate-incident link in the API/dashboard** (see above).
 3. **Small, distant vests (Finding 6).** The vest model is not reliable on workers who are small in the frame; the
    remaining false alarm on clip 12098511 is this. This is a data problem, not a threshold problem: it needs more
    labelled footage of distant workers in vests, then a fine-tune measured the same way as Experiments 5 and 6.
@@ -50,18 +66,16 @@ test split, and only the replay gate on real video told them apart.
    stated machine.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
-6. **Reconcile `inference/detector.py` with `pipeline/detector.py`.** Two detector wrappers exist; keep one.
-   `tests/test_detector.py` uses the old one.
-7. **API completion.** Done: video analysis jobs, model information, shared pipeline factory. Still to do: image
+6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory. Still to do: image
    detection endpoint, cameras / zones / rules endpoints, live updates (WebSocket), per-user login (JWT) instead of a
    shared key, rate limiting, PostgreSQL with Alembic migrations, analysis support in the Docker images.
-8. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
+7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
    a login screen.
-9. **Alerts.** Notification when an incident opens (e-mail or webhook), with quiet hours and a repeat limit.
-10. **Operations.** Evidence retention with automatic deletion, optional face blurring on saved pictures, structured
+8. **Alerts.** Notification when an incident opens (e-mail or webhook), with quiet hours and a repeat limit.
+9. **Operations.** Evidence retention with automatic deletion, optional face blurring on saved pictures, structured
     logs, a deployment guide, publishing the Docker images.
-11. **Project polish.** Repository description, topics and licence file, a short demo video or GIF, a README section
+10. **Project polish.** Repository description, topics and licence file, a short demo video or GIF, a README section
     with the honest results table, `docs/KAGGLE_TRAINING.md` brought up to date.
 
 ## Known limits (also in the README)

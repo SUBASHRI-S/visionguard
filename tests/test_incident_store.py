@@ -106,6 +106,61 @@ def test_empty_run_id_rejected(store):
         store.record_transition(transition(), run_id="")
 
 
+# ---------------------------------------------------------------- linking a reappearing track (merge)
+
+def test_a_reappearing_track_is_linked_to_the_one_that_was_lost(store):
+    first = store.record_transition(transition(track=1, started=1.0, ts=4.0), run_id="r1")
+    store.record_transition(transition(track=1, kind="closed", ts=5.0, reason="track_lost"), run_id="r1")
+    second = store.record_transition(transition(track=2, episode=1, started=6.0, ts=9.0), run_id="r1")
+    assert store.get(second).details["continues_incident_id"] == first
+    assert store.get(first).details["continued_by_incident_id"] == second
+
+
+def test_no_link_when_the_gap_is_longer_than_merge_gap_seconds(store):
+    store.record_transition(transition(track=1, started=1.0, ts=4.0), run_id="r1")
+    store.record_transition(transition(track=1, kind="closed", ts=5.0, reason="track_lost"), run_id="r1")
+    second = store.record_transition(transition(track=2, started=50.0, ts=53.0), run_id="r1")
+    assert "continues_incident_id" not in store.get(second).details
+
+
+def test_no_link_when_the_predecessor_cleared_normally_instead_of_losing_its_track(store):
+    store.record_transition(transition(track=1, started=1.0, ts=4.0), run_id="r1")
+    store.record_transition(transition(track=1, kind="closed", ts=5.0, reason="cleared"), run_id="r1")
+    second = store.record_transition(transition(track=2, started=6.0, ts=9.0), run_id="r1")
+    assert "continues_incident_id" not in store.get(second).details
+
+
+def test_no_link_for_a_different_rule_or_camera_even_within_the_gap(store):
+    store.record_transition(transition(track=1, rule="no_helmet", started=1.0, ts=4.0), run_id="r1")
+    store.record_transition(transition(track=1, rule="no_helmet", kind="closed", ts=5.0, reason="track_lost"),
+                            run_id="r1")
+    different_rule = store.record_transition(transition(track=2, rule="no_vest", started=6.0, ts=9.0), run_id="r1")
+    different_camera = store.record_transition(transition(track=3, camera="cam2", started=6.0, ts=9.0), run_id="r1")
+    assert "continues_incident_id" not in store.get(different_rule).details
+    assert "continues_incident_id" not in store.get(different_camera).details
+
+
+def test_no_link_to_a_still_active_incident(store):
+    store.record_transition(transition(track=1, started=1.0, ts=4.0), run_id="r1")  # never closed
+    second = store.record_transition(transition(track=2, started=6.0, ts=9.0), run_id="r1")
+    assert "continues_incident_id" not in store.get(second).details
+
+
+def test_merging_can_be_turned_off(tmp_path):
+    s = IncidentStore(f"sqlite:///{tmp_path / 'db' / 'vg.db'}", merge_gap_seconds=0)
+    s.create_schema()
+    s.record_transition(transition(track=1, started=1.0, ts=4.0), run_id="r1")
+    s.record_transition(transition(track=1, kind="closed", ts=5.0, reason="track_lost"), run_id="r1")
+    second = s.record_transition(transition(track=2, started=5.5, ts=9.0), run_id="r1")
+    assert "continues_incident_id" not in s.get(second).details
+    s.dispose()
+
+
+def test_merge_gap_seconds_must_not_be_negative():
+    with pytest.raises(ValueError):
+        IncidentStore("sqlite://", merge_gap_seconds=-1.0)
+
+
 # ---------------------------------------------------------------- human review
 
 def test_review_workflow_is_recorded_with_who_and_when(store):

@@ -181,8 +181,25 @@ def _jsonable(value: Any) -> Any:
 
 # ------------------------------------------------------------------ the store
 
+DEFAULT_MERGE_GAP_SECONDS = 2.0
+"""PLACEHOLDER: tune on real footage. See IncidentStore.__init__."""
+
+
 class IncidentStore:
-    def __init__(self, url: str = "sqlite:///outputs/visionguard.db") -> None:
+    def __init__(self, url: str = "sqlite:///outputs/visionguard.db", *,
+                merge_gap_seconds: float = DEFAULT_MERGE_GAP_SECONDS) -> None:
+        """``merge_gap_seconds``: ByteTrack never reuses a track id within one stream (see
+        trackers/person_tracker.py), so when a person is occluded for longer than the tracker's
+        buffer and reappears, they get a brand-new id. From the incident engine's point of view
+        that looks like a different person, so a new incident opens even though it is really the
+        same violation continuing -- a duplicate case for a reviewer to look at twice. This does
+        not merge the two rows (each is still independently reviewable), but when a new incident's
+        camera+rule matches one that closed with end_reason "track_lost" within this many seconds,
+        it links them via ``details["continues_incident_id"]`` / ``details["continued_by_incident_id"]``
+        so a reviewer (or a future dashboard feature) can tell they are probably the same person."""
+        if merge_gap_seconds < 0:
+            raise ValueError("merge_gap_seconds must not be negative")
+        self.merge_gap_seconds = merge_gap_seconds
         kwargs: dict[str, Any] = {}
         if url.startswith("sqlite"):
             path = url.split("///", 1)[1] if "///" in url else ""
@@ -206,6 +223,25 @@ class IncidentStore:
     def _session(self) -> Session:
         return self._sessions()
 
+    def _find_merge_candidate(self, session: Session, *, run_id: str, camera_id: str, rule_id: str,
+                              track_id: int, started_s: float) -> IncidentRow | None:
+        """The most recent incident on the same run/camera/rule that closed because its track was
+        lost, shortly before ``started_s`` -- the likely predecessor of a reappearing person who
+        was given a new track id. A different track_id is required; everything else matching is
+        what makes this "the same case", not a coincidence."""
+        if self.merge_gap_seconds <= 0:
+            return None
+        return session.scalars(
+            select(IncidentRow)
+            .where(
+                IncidentRow.run_id == run_id, IncidentRow.camera_id == camera_id, IncidentRow.rule_id == rule_id,
+                IncidentRow.track_id != track_id, IncidentRow.active.is_(False),
+                IncidentRow.end_reason == "track_lost", IncidentRow.ended_s <= started_s,
+                IncidentRow.ended_s >= started_s - self.merge_gap_seconds,
+            )
+            .order_by(IncidentRow.ended_s.desc())
+        ).first()
+
     # ---- writing what the temporal logic decided
 
     def record_transition(self, t: Transition, *, run_id: str, evidence_path: str | None = None) -> int:
@@ -217,13 +253,22 @@ class IncidentStore:
                 IncidentRow.run_id == run_id, IncidentRow.camera_id == t.camera_id, IncidentRow.rule_id == t.rule_id,
                 IncidentRow.track_id == t.track_id, IncidentRow.episode == t.episode))
             if row is None:
+                details = _jsonable(t.event.details)
+                predecessor = self._find_merge_candidate(
+                    session, run_id=run_id, camera_id=t.camera_id, rule_id=t.rule_id,
+                    track_id=t.track_id, started_s=t.started_timestamp)
+                if predecessor is not None:
+                    details = {**details, "continues_incident_id": predecessor.id}
                 row = IncidentRow(
                     run_id=run_id, camera_id=t.camera_id, rule_id=t.rule_id, track_id=t.track_id, episode=t.episode,
                     severity=str(t.severity), status="open", active=True, started_s=t.started_timestamp,
                     started_frame=t.started_frame, violating_frames=t.violating_frames,
-                    uncertain_frames=t.uncertain_frames, details=_jsonable(t.event.details))
+                    uncertain_frames=t.uncertain_frames, details=details)
                 session.add(row)
                 session.flush()
+                if predecessor is not None:
+                    predecessor.details = {**(predecessor.details or {}), "continued_by_incident_id": row.id}
+                    predecessor.updated_at = _utcnow()
             if t.kind == "opened" and row.opened_s is None:
                 row.opened_s = t.timestamp
                 row.violating_frames, row.uncertain_frames = t.violating_frames, t.uncertain_frames
