@@ -208,3 +208,97 @@ def test_defaults_are_valid_and_overridable():
 def test_bad_config_rejected(bad):
     with pytest.raises(IncidentConfigError):
         TemporalConfig.from_dict(bad)
+
+
+# ---------- tiered alert (warn_after_frames): a brief exposure that never reaches open_after_frames
+# ---------- would otherwise be reported as nothing at all, even though the answer was already right.
+WARN_CONFIG = TemporalConfig(
+    open_after_frames=5, close_after_frames=4, warn_after_frames=2,
+    track_lost_seconds=1.0, uncertain_expire_frames=5,
+)
+
+
+def test_warn_tier_is_off_by_default():
+    assert TemporalConfig().warn_after_frames is None
+    out, _ = run("VV", config=TemporalConfig(open_after_frames=3, close_after_frames=4,
+                                              track_lost_seconds=1.0, uncertain_expire_frames=5))
+    assert out == []  # no warn feature configured: identical to the pre-existing behaviour
+
+
+def test_warned_fires_once_the_warn_threshold_is_crossed():
+    out, _ = run("VV", config=WARN_CONFIG)
+    assert kinds(out) == [("warned", 1, None)]
+    assert out[0].tier == "warning"
+
+
+def test_warned_fires_only_once_not_every_frame_after():
+    out, _ = run("VVV", config=WARN_CONFIG)  # still short of open_after_frames=5
+    assert kinds(out) == [("warned", 1, None)]
+
+
+def test_warned_escalates_to_opened_without_a_second_warned_transition():
+    out, _ = run("VVVVV", config=WARN_CONFIG)  # reaches open_after_frames=5
+    assert kinds(out) == [("warned", 1, None), ("opened", 4, None)]
+    assert [t.tier for t in out] == ["warning", "violation"]
+    assert out[0].episode == out[1].episode == 1  # one episode, not two
+
+
+def test_a_warned_incident_that_clears_closes_with_tier_warning_and_never_opens():
+    out, _ = run("VVCCCC", config=WARN_CONFIG)  # warns at 2, clears (close_after_frames=4) before 5
+    assert kinds(out) == [("warned", 1, None), ("closed", 5, "cleared")]
+    assert [t.tier for t in out] == ["warning", "warning"]
+
+
+def test_a_warned_incident_never_reaches_opened_if_it_clears_first():
+    out, _ = run("VVCCCC", config=WARN_CONFIG)
+    assert "opened" not in [t.kind for t in out]
+
+
+def test_a_warned_incident_closes_when_the_track_is_lost():
+    out, _ = run("VV" + "A" * 15, config=WARN_CONFIG)  # > track_lost_seconds at 10 fps
+    assert [(t.kind, t.reason) for t in out] == [("warned", None), ("closed", "track_lost")]
+    assert out[-1].tier == "warning"
+
+
+def test_finish_closes_a_warned_incident_as_a_warning_not_a_violation():
+    out, tracker = run("VV", config=WARN_CONFIG)
+    closing = tracker.finish(frame_index=2, timestamp=0.2)
+    assert [(t.kind, t.reason, t.tier) for t in closing] == [("closed", "stream_end", "warning")]
+
+
+def test_is_warned_and_is_open_distinguish_the_two_tiers():
+    _, tracker = run("VV", config=WARN_CONFIG)
+    assert tracker.is_warned("cam1", "no_helmet", 1) is True
+    assert tracker.is_open("cam1", "no_helmet", 1) is False
+    _, tracker2 = run("VVVVV", config=WARN_CONFIG)
+    assert tracker2.is_open("cam1", "no_helmet", 1) is True
+    assert tracker2.is_warned("cam1", "no_helmet", 1) is False
+
+
+def test_a_full_violation_is_unaffected_by_the_warn_tier_being_enabled():
+    out, _ = run("VVVVVCCCC", config=WARN_CONFIG)
+    assert kinds(out) == [("warned", 1, None), ("opened", 4, None), ("closed", 8, "cleared")]
+    assert out[-1].tier == "violation"  # it escalated, so the close is a real violation, not a warning
+
+
+@pytest.mark.parametrize("bad", [
+    {"warn_after_frames": 0}, {"warn_after_frames": 2.5},
+    {"open_after_frames": 3, "warn_after_frames": 3}, {"open_after_frames": 3, "warn_after_frames": 4},
+])
+def test_bad_warn_after_frames_rejected(bad):
+    with pytest.raises(IncidentConfigError):
+        TemporalConfig.from_dict(bad)
+
+
+def test_from_seconds_rejects_warn_at_or_above_open():
+    with pytest.raises(IncidentConfigError):
+        TemporalConfig.from_seconds(fps=10.0, open_after_seconds=3.0, warn_after_seconds=3.0)
+    with pytest.raises(IncidentConfigError):
+        TemporalConfig.from_seconds(fps=10.0, open_after_seconds=3.0, warn_after_seconds=4.0)
+
+
+def test_from_seconds_converts_warn_after_seconds_to_frames():
+    cfg = TemporalConfig.from_seconds(fps=10.0, open_after_seconds=3.0, warn_after_seconds=1.5)
+    assert cfg.warn_after_frames == 15
+    assert cfg.open_after_frames == 30
+    assert cfg.warn_after_frames < cfg.open_after_frames

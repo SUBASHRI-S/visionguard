@@ -105,6 +105,13 @@ def process_video(
             def record(t: Transition, annotated) -> None:
                 row = transition_to_dict(t)
                 jl.write(json.dumps(row, default=str) + "\n")
+                if t.kind == "warned" or t.tier == "warning":
+                    # Tier-2 "brief exposure" alert (the "warned" open and its matching close, if it
+                    # never escalated): logged for diagnostics and replay evaluation, but not yet
+                    # written to the incident store/API/dashboard (see ROADMAP item 1). Recording it
+                    # there without careful handling would create an incident row that is "closed"
+                    # but was never properly "opened" (opened_s would stay null).
+                    return
                 key = (t.rule_id, t.track_id, t.episode)
                 if t.kind == "opened":
                     opened[key] = {"rule_id": t.rule_id, "track_id": t.track_id, "episode": t.episode,

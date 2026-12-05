@@ -17,6 +17,23 @@ Frame kinds for a key:   violating | uncertain | clear (person visible, no event
 
 Counts are in PROCESSED frames. If you skip frames before analysis, scale the settings to match.
 Events without a track id cannot be followed over time and are ignored (and counted).
+
+OPTIONAL tiered alert (``warn_after_frames``): a short violation can end (person becomes compliant,
+or walks out of frame) before it reaches ``open_after_frames`` and would otherwise never be reported
+at all, even though the answer ("no helmet") was already correct the whole time it was visible. When
+``warn_after_frames`` is set (must be less than ``open_after_frames``), the state machine gains a
+"warned" tier in between idle and open:
+
+    idle --W violating frames--> warned --N violating frames (total)--> open --...(as above)
+                                  warned --M clear frames--> closed (reason: cleared, tier: warning)
+                                  warned --track gone too long--> closed (tier: warning)
+                                  warned --stream ends--> closed (tier: warning)
+
+A "warned" incident that keeps violating still escalates to "open" (and reports one "opened"
+transition, not two) once it reaches ``open_after_frames``. Every ``Transition`` now carries a
+``tier``: "warning" for one that only ever reached the warn threshold, "violation" for a full
+incident. Leaving ``warn_after_frames`` unset (the default) reproduces the old two-state behaviour
+exactly.
 """
 import math
 from dataclasses import dataclass, fields
@@ -41,6 +58,9 @@ class TemporalConfig:
     close_after_frames: int = 30
     track_lost_seconds: float = 3.0
     uncertain_expire_frames: int = 60
+    warn_after_frames: int | None = None
+    """Optional lower threshold for a 'brief exposure' tier. None disables it (default). See the
+    module docstring. Must be less than ``open_after_frames`` when set."""
 
     def __post_init__(self) -> None:
         errors: list[str] = []
@@ -57,6 +77,14 @@ class TemporalConfig:
                 errors.append(f"{name} must be a whole number")
             elif not low <= value <= high:
                 errors.append(f"{name} must be between {low} and {high}")
+        if self.warn_after_frames is not None:
+            w = self.warn_after_frames
+            if isinstance(w, bool) or not isinstance(w, int):
+                errors.append("warn_after_frames must be a whole number")
+            elif w < 1:
+                errors.append("warn_after_frames must be at least 1")
+            elif not isinstance(self.open_after_frames, bool) and isinstance(self.open_after_frames, int) and w >= self.open_after_frames:
+                errors.append("warn_after_frames must be less than open_after_frames")
         if errors:
             raise IncidentConfigError(errors)
 
@@ -70,6 +98,7 @@ class TemporalConfig:
         close_after_seconds: float = 2.0,
         uncertain_expire_seconds: float = 2.5,
         track_lost_seconds: float = 3.0,
+        warn_after_seconds: float | None = None,
     ) -> "TemporalConfig":
         """Express the timing in seconds of video, so it means the same at 25 fps, 50 fps or with
         frames skipped. The tracker works in *processed* frames, so seconds are converted using
@@ -85,11 +114,22 @@ class TemporalConfig:
                 raise IncidentConfigError([f"{name} must be a positive number of seconds"])
             return max(1, math.ceil(seconds * rate - 1e-9))
 
+        open_frames = frames(open_after_seconds, "open_after_seconds")
+        warn_frames = None
+        if warn_after_seconds is not None:
+            if warn_after_seconds >= open_after_seconds:
+                raise IncidentConfigError(["warn_after_seconds must be less than open_after_seconds"])
+            warn_frames = frames(warn_after_seconds, "warn_after_seconds")
+            if warn_frames >= open_frames:
+                # rounding can push a warn time right up against the open time; keep it strictly lower
+                warn_frames = open_frames - 1
+
         return cls(
-            open_after_frames=frames(open_after_seconds, "open_after_seconds"),
+            open_after_frames=open_frames,
             close_after_frames=frames(close_after_seconds, "close_after_seconds"),
             uncertain_expire_frames=frames(uncertain_expire_seconds, "uncertain_expire_seconds"),
             track_lost_seconds=track_lost_seconds,
+            warn_after_frames=warn_frames,
         )
 
     @classmethod
@@ -105,9 +145,15 @@ class TemporalConfig:
 
 @dataclass(frozen=True)
 class Transition:
-    """An incident opened or closed. ``episode`` numbers repeated incidents for the same key."""
+    """An incident opened, warned or closed. ``episode`` numbers repeated incidents for the same key.
 
-    kind: Literal["opened", "closed"]
+    ``tier`` is "violation" for a full incident (reached ``open_after_frames``) and "warning" for
+    one that only ever reached ``warn_after_frames`` before clearing, the track being lost, or the
+    stream ending. A "warned" kind only fires when the tier feature is enabled; it never fires twice
+    for the same episode (an escalation to "open" reports "opened", not a second "warned").
+    """
+
+    kind: Literal["opened", "warned", "closed"]
     camera_id: str
     rule_id: str
     track_id: int
@@ -117,15 +163,16 @@ class Transition:
     started_frame: int  # first frame of the violating streak (not the frame that crossed N)
     started_timestamp: float
     severity: Severity
-    event: Event  # opened: the event that opened it; closed: the last violating event
+    event: Event  # opened/warned: the event that crossed the threshold; closed: the last violating event
     violating_frames: int
     uncertain_frames: int
+    tier: Literal["warning", "violation"] = "violation"
     reason: str | None = None  # closed only: cleared | track_lost | stream_end
 
 
 @dataclass
 class _State:
-    status: Literal["idle", "open"] = "idle"
+    status: Literal["idle", "warned", "open"] = "idle"
     violation_streak: int = 0
     streak_start_frame: int = 0
     streak_start_ts: float = 0.0
@@ -190,18 +237,23 @@ class IncidentTracker:
         return out
 
     def finish(self, frame_index: int, timestamp: float) -> list[Transition]:
-        """End of stream: close every open incident and drop half-built streaks."""
+        """End of stream: close every open or warned incident and drop half-built streaks."""
         out = [
             self._close(key, state, frame_index, timestamp, "stream_end")
             for key, state in list(self._states.items())
-            if state.status == "open"
+            if state.status in ("open", "warned")
         ]
         self._states.clear()
         return out
 
     def is_open(self, camera_id: str, rule_id: str, track_id: int) -> bool:
+        """True only for a full incident. A "warned"-tier state returns False here."""
         state = self._states.get((camera_id, rule_id, track_id))
         return state is not None and state.status == "open"
+
+    def is_warned(self, camera_id: str, rule_id: str, track_id: int) -> bool:
+        state = self._states.get((camera_id, rule_id, track_id))
+        return state is not None and state.status == "warned"
 
     @property
     def open_keys(self) -> list[Key]:
@@ -212,12 +264,23 @@ class IncidentTracker:
         s.clear_streak = 0
         s.uncertain_streak = 0
         s.last_violation = event
-        if s.status == "open":
+        if s.status in ("open", "warned"):
             s.violating_frames += 1
+            if s.status == "warned" and s.violating_frames >= self.config.open_after_frames:
+                s.status = "open"
+                return [self._transition("opened", key, s, event, frame, ts, None, tier="violation")]
             return []
         if s.violation_streak == 0:
             s.streak_start_frame, s.streak_start_ts = frame, ts
         s.violation_streak += 1
+        warn_at = self.config.warn_after_frames
+        if warn_at is not None and s.violation_streak >= warn_at and s.violation_streak < self.config.open_after_frames:
+            s.status = "warned"
+            s.violating_frames = s.violation_streak
+            s.uncertain_frames = 0
+            self._episodes[key] = self._episodes.get(key, 0) + 1
+            s.episode = self._episodes[key]
+            return [self._transition("warned", key, s, event, frame, ts, None, tier="warning")]
         if s.violation_streak < self.config.open_after_frames:
             return []
         s.status = "open"
@@ -225,11 +288,11 @@ class IncidentTracker:
         s.uncertain_frames = 0
         self._episodes[key] = self._episodes.get(key, 0) + 1
         s.episode = self._episodes[key]
-        return [self._transition("opened", key, s, event, frame, ts, None)]
+        return [self._transition("opened", key, s, event, frame, ts, None, tier="violation")]
 
     def _on_uncertain(self, key: Key, s: _State) -> None:
         s.uncertain_streak += 1
-        if s.status == "open":
+        if s.status in ("open", "warned"):
             s.uncertain_frames += 1
         elif s.uncertain_streak > self.config.uncertain_expire_frames:
             del self._states[key]  # a long run of 'cannot tell' cancels a half-built streak
@@ -247,7 +310,7 @@ class IncidentTracker:
     def _on_absent(self, key: Key, s: _State, frame: int, ts: float) -> list[Transition]:
         if ts - s.last_seen_ts <= self.config.track_lost_seconds:
             return []
-        if s.status == "open":
+        if s.status in ("open", "warned"):
             return [self._close(key, s, frame, ts, "track_lost")]
         del self._states[key]
         return []
@@ -255,18 +318,20 @@ class IncidentTracker:
     # ---- helpers ----
     def _close(self, key: Key, s: _State, frame: int, ts: float, reason: str) -> Transition:
         assert s.last_violation is not None
-        transition = self._transition("closed", key, s, s.last_violation, frame, ts, reason)
+        tier: Literal["warning", "violation"] = "violation" if s.status == "open" else "warning"
+        transition = self._transition("closed", key, s, s.last_violation, frame, ts, reason, tier=tier)
         self._states.pop(key, None)
         return transition
 
     @staticmethod
     def _transition(
-        kind: Literal["opened", "closed"], key: Key, s: _State, event: Event,
-        frame: int, ts: float, reason: str | None,
+        kind: Literal["opened", "warned", "closed"], key: Key, s: _State, event: Event,
+        frame: int, ts: float, reason: str | None, tier: Literal["warning", "violation"],
     ) -> Transition:
         return Transition(
             kind=kind, camera_id=key[0], rule_id=key[1], track_id=key[2], episode=s.episode,
             frame_index=frame, timestamp=ts, started_frame=s.streak_start_frame,
             started_timestamp=s.streak_start_ts, severity=event.severity, event=event,
-            violating_frames=s.violating_frames, uncertain_frames=s.uncertain_frames, reason=reason,
+            violating_frames=s.violating_frames, uncertain_frames=s.uncertain_frames,
+            tier=tier, reason=reason,
         )

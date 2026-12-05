@@ -160,6 +160,24 @@ class ReplayResult:
         rows.sort(key=lambda r: (r["started"], r["rule"]))
         return rows
 
+    def warnings(self) -> list[dict]:
+        """One row per brief-exposure warning (tier "warning"): a violation that reached
+        ``warn_after_frames`` but cleared, lost its track, or the stream ended before reaching
+        ``open_after_frames``. Empty whenever ``warn_after_frames`` was not set. These are
+        diagnostic only: they are not incidents.() and are not written to the incident store."""
+        warned: dict[tuple, Transition] = {}
+        rows: list[dict] = []
+        for t in self.transitions:
+            key = (t.camera_id, t.rule_id, t.track_id, t.episode)
+            if t.kind == "warned":
+                warned[key] = t
+            elif t.kind == "closed" and t.tier == "warning":
+                first = warned.pop(key, None)
+                if first is not None:
+                    rows.append(_incident_row(first, t))
+        rows.sort(key=lambda r: (r["started"], r["rule"]))
+        return rows
+
 
 def _incident_row(first: Transition, last: Transition | None) -> dict:
     boxes = [t.event.details.get("box") for t in (first, last) if t is not None and t.event.details.get("box")]

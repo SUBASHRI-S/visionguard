@@ -24,6 +24,7 @@ class PipelineOptions:
     stride: int = 1                       # process every Nth frame
     open_after_seconds: float = 3.0       # a violation must last this long before an incident opens
     close_after_seconds: float = 2.0      # this long without it closes the incident
+    warn_after_seconds: float | None = None  # optional lower-severity "brief exposure" tier; None disables it
     memory_seconds: float = 5.0           # 0 turns the equipment memory off
     safety_config: dict[str, Any] | None = None
     tracker_config: dict[str, Any] | None = None
@@ -38,6 +39,8 @@ class PipelineOptions:
             raise ValueError("stride must be at least 1")
         if self.memory_seconds < 0:
             raise ValueError("memory_seconds must not be negative")
+        if self.warn_after_seconds is not None and self.warn_after_seconds >= self.open_after_seconds:
+            raise ValueError("warn_after_seconds must be less than open_after_seconds")
 
 
 def build_pipeline(
@@ -54,7 +57,8 @@ def build_pipeline(
             raise ValueError("fps is required when no temporal config is given")
         temporal = TemporalConfig.from_seconds(
             fps=fps, frame_stride=options.stride,
-            open_after_seconds=options.open_after_seconds, close_after_seconds=options.close_after_seconds)
+            open_after_seconds=options.open_after_seconds, close_after_seconds=options.close_after_seconds,
+            warn_after_seconds=options.warn_after_seconds)
     memory = PPEMemory(MemoryConfig(options.memory_seconds)) if options.memory_seconds > 0 else None
     return VideoPipeline(
         detector,
