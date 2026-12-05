@@ -132,3 +132,19 @@ select, input, textarea { font: inherit; color: inherit; background: var(--bg); 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .back { display: none; margin-bottom: 1rem; }
 @media (max-width: 800px) { .back { display: inline-block; } }
+
+/* start page, case list heading, overview hints */
+.list__head { padding: .9rem 1rem .25rem; }
+.list__head h2 { font-size: 1.15rem; margin-bottom: .15rem; }
+.list__head p { margin: 0; }
+.start h3 { margin: 1.4rem 0 .35rem; }
+.start__status { font-weight: 600; margin: .25rem 0 0; }
+.steps { padding-left: 1.4rem; margin: 1.25rem 0 0; }
+.steps li { margin-bottom: 1rem; padding-left: .25rem; }
+.steps h3 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.steps p { margin: 0; color: var(--muted); }
+.meanings { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.25rem; margin: .5rem 0 1rem; }
+.meanings div { display: contents; }
+.meanings dt { font-weight: 600; }
+.meanings dd { margin: 0; color: var(--muted); }
+.bars .small { margin: -.15rem 0 .5rem; }

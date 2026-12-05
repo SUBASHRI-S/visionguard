@@ -1,0 +1,171 @@
+{
+  "dataset": "construction-ppe + sh17 + hard frames",
+  "profile": "core_sh17_hard",
+  "class_names": [
+    "person",
+    "helmet",
+    "vest",
+    "forklift"
+  ],
+  "base_dataset_version": "3814ce79ab72",
+  "base_profile": "core_sh17",
+  "hard_frames": {
+    "repeat": 8,
+    "hash_threshold": 4,
+    "distinct_frames": 28,
+    "dropped_near_duplicates": [],
+    "added_instances_with_repeats": {
+      "person": 688,
+      "helmet": 384,
+      "vest": 392,
+      "forklift": 72
+    },
+    "files": [
+      {
+        "name": "12098511-hd_1920_1080_50fps_t000.50.jpg",
+        "sha256": "a1f60482a5bde22ec8bc9052deb16bd329f828f97ec57dc8d80ee541393beed3"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t001.50.jpg",
+        "sha256": "1e159d74d9b0b867abee698e66a7702bbdd77d7ed7397bafbcf197d9e39862f0"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t002.50.jpg",
+        "sha256": "4a909dde309ec942f1b500aa721f050e980a71a6ca5b6ba0b486920bf038d33a"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t003.50.jpg",
+        "sha256": "d83c2bdedd731dd19a9deb2641ca7c740032e526df7e9c8567ad009362c6ffe7"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t004.50.jpg",
+        "sha256": "3921a54870202ee37111e7a430d78f95f75473123dfe356b6a6181e676fcf028"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t005.50.jpg",
+        "sha256": "5a5a11ab5f6671814ab3d1f80f5902911701af9516f90a9759c66f8f5763ffe9"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t006.50.jpg",
+        "sha256": "5a5d8312a607620e0a1ca1bf4632d922e1175ca0dfa5d085b47617d8f5240416"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t007.50.jpg",
+        "sha256": "3fb792cc396f0ed2836aa8a6588b49fbf3b7c10b4924a6852f61f2fb3512cef8"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t008.50.jpg",
+        "sha256": "3c8f85b8000604937c132dfbfe695aef2bd6a6eb85e544602879affdf229d74d"
+      },
+      {
+        "name": "12098511-hd_1920_1080_50fps_t009.50.jpg",
+        "sha256": "5d6b37c4e2724bed8f00508e2c1f26691151aa9cce03a9b6623454546e80bfbb"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t001.00.jpg",
+        "sha256": "afd2582b6dc13d0f592cf118573ef3cd8fbed47294afb99cb0e97cc5ef2cfe49"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t002.00.jpg",
+        "sha256": "433f8a5d7e9dc065bf7d73c664deb6b81f338b95b10dbb693539537e5e0bfb59"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t003.00.jpg",
+        "sha256": "d06e5ec16c5225b7b925c7290e9f7b95fedc04e9cd0fee687dd819e30cf994b6"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t004.00.jpg",
+        "sha256": "e6f7ca64d0036003811f1f366ebb0d4f9e8ca4867d1e49f871519fe840dfbcb6"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t005.00.jpg",
+        "sha256": "87ee9cdbcec1959aa9d2bd6077e72581cb1d0b58b39aebefb4972d2b6b55ff9b"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t006.00.jpg",
+        "sha256": "5fe668d4cc3a522dbf77fb8764b3791ef141e8e58699644f4445cc268d6fd6ec"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t007.00.jpg",
+        "sha256": "e5f3199e968fa841ff79d1dd9ed44dba5d286a2eb5498ea4616dbfb4245b8308"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t008.00.jpg",
+        "sha256": "61128c42301a5a41aa4ab653f17014563f4ba3d22bd042563ca6bfbb2123803a"
+      },
+      {
+        "name": "13715751_1920_1080_30fps_t009.00.jpg",
+        "sha256": "4dc4e6472d25d02633e59eeb2605faaee10898d5c8f24260a06e55ed5167c2ec"
+      },
+      {
+        "name": "154950-809834548_medium_t001.00.jpg",
+        "sha256": "a092e42391a189daa8efaf0d2d393d9beadad0c62a9d53a0743fcd81eaf193cc"
+      },
+      {
+        "name": "154950-809834548_medium_t002.00.jpg",
+        "sha256": "192ec855cf17f72b1e22838f6459b2cf0e93d6f45e5332609af2aa0dcac036ba"
+      },
+      {
+        "name": "154950-809834548_medium_t003.00.jpg",
+        "sha256": "c1f5311ae2f149bb8aa4c17e5e0a934b8fb19d1a0831a780598a2fde5d469be0"
+      },
+      {
+        "name": "154950-809834548_medium_t004.00.jpg",
+        "sha256": "6c9436d92d1efac2b419427cff2574acdb2211e4422022b80413daa3d84038ef"
+      },
+      {
+        "name": "154950-809834548_medium_t005.00.jpg",
+        "sha256": "631441399d8b3bc8fb4cb0210e461235f740432cd0479a2f72a0e5e98e24a1e7"
+      },
+      {
+        "name": "154950-809834548_medium_t006.00.jpg",
+        "sha256": "9eb96ff2aa5e496467eebf609c88386ebc9039d5c6788b992b27829f597761c0"
+      },
+      {
+        "name": "154950-809834548_medium_t007.00.jpg",
+        "sha256": "0d694eb632ab903ec560525e70c1c9a426957b882a85239093688c172a52b195"
+      },
+      {
+        "name": "154950-809834548_medium_t008.00.jpg",
+        "sha256": "8a93a8ba78157e1520935f344dc1da27f6cf00ded445264896c4ad102e3c09ed"
+      },
+      {
+        "name": "154950-809834548_medium_t009.00.jpg",
+        "sha256": "d3f4c29e641ea4c4cdf33b7956e1871889d99756eb7c3124d6f4521aa8b4929f"
+      }
+    ]
+  },
+  "counts": {
+    "train": {
+      "images": 1390,
+      "images_without_objects": 0,
+      "instances": {
+        "person": 3721,
+        "helmet": 2355,
+        "vest": 2143,
+        "forklift": 288
+      }
+    },
+    "val": {
+      "images": 160,
+      "images_without_objects": 0,
+      "instances": {
+        "person": 338,
+        "helmet": 236,
+        "vest": 254,
+        "forklift": 59
+      }
+    },
+    "test": {
+      "images": 200,
+      "images_without_objects": 0,
+      "instances": {
+        "person": 481,
+        "helmet": 294,
+        "vest": 340,
+        "forklift": 73
+      }
+    }
+  },
+  "dataset_version": "33a0cf27bb90"
+}

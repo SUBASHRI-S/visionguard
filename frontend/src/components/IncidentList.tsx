@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { api, type ApiSettings } from "../api";
 import { clock, ruleLabel, STATUS_LABEL, violationSpan, duration } from "../format";
 import { useLoad } from "../hooks";
@@ -44,6 +44,10 @@ export function IncidentList({ settings, selectedId, refreshKey, onError }: Prop
 
   return (
     <nav className="list" aria-label="Incidents">
+      <div className="list__head">
+        <h2>Cases found</h2>
+        <p className="muted small">One case is one person breaking one rule for a stretch of time. Pick one to review.</p>
+      </div>
       <div className="filters">
         <label>
           Status
@@ -74,10 +78,10 @@ export function IncidentList({ settings, selectedId, refreshKey, onError }: Prop
         </label>
       </div>
 
-      {first.loading && !first.data && <p className="muted pad">Loading incidents</p>}
+      {first.loading && !first.data && <p className="muted pad">Loading cases</p>}
       {first.data && items.length === 0 && (
         <p className="muted pad">
-          {filtered ? "No incidents match these filters." : "No incidents yet. Process a video with --db to see them here."}
+          {filtered ? "No cases match these filters." : "No cases yet. Use Check a video, and what it finds will appear here."}
           {filtered && (
             <> <button type="button" className="link" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button></>
           )}
@@ -95,8 +99,8 @@ export function IncidentList({ settings, selectedId, refreshKey, onError }: Prop
                   {i.active && <span className="live">happening now</span>}
                 </span>
                 <span className="row__meta">
-                  {i.camera_id} · person {i.track_id} · at {clock(i.started_s)}
-                  {span !== null && ` · ${duration(span)}`}
+                  {i.camera_id} Â· person {i.track_id} Â· at {clock(i.started_s)}
+                  {span !== null && ` Â· ${duration(span)}`}
                 </span>
                 <span className="row__status">{STATUS_LABEL[i.status]}</span>
               </a>

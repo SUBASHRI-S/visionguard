@@ -1,0 +1,19 @@
+# Experiment 6. One change from n_core_sh17_imgsz960 (Experiment 4): up to 600 SH17 photos with a visible
+# head and NO helmet/vest are added to TRAIN as hard negatives (caps, bare heads, hoods). No frames from our own
+# test videos are used, so every labelled clip stays unseen. Same model, size, epochs, batch, seed.
+# The Kaggle notebook writes the real dataset version into this file.
+name: n_core_sh17_neg
+model: yolo11n.pt
+dataset:
+  profile: core_sh17_neg
+  version: "5b040e8b8a38"
+train:
+  epochs: 100
+  imgsz: 960
+  batch: 16
+  patience: 30
+  workers: 2
+  seed: 42
+mlflow:
+  tracking_uri: sqlite:///mlflow.db
+  experiment: visionguard

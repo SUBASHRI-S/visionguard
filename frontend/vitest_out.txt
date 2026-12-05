@@ -1,0 +1,1437 @@
+﻿
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90mC:/dev/cv-detection/frontend[39m
+
+ [31mΓ¥»[39m src/test/analyze.test.tsx [2m([22m[2m40 tests[22m[2m | [22m[31m28 failed[39m[2m)[22m[33m 4383[2mms[22m[39m
+   [31mΓ¥»[39m formatting helpers [2m(4)[22m
+     [32mΓ£ô[39m explains why a file cannot be used[32m 3[2mms[22m[39m
+     [32mΓ£ô[39m formats sizes, progress and results[32m 1[2mms[22m[39m
+     [32mΓ£ô[39m only warns about coverage when it matters[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m reads the analyse routes[39m[32m 7[2mms[22m[39m
+   [31mΓ¥»[39m upload client [2m(11)[22m
+[31m     [31m├ù[31m sends the file, the options and the key, and reports progress[39m[32m 2[2mms[22m[39m
+[31m     [31m├ù[31m omits the key header when none is set[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m maps status 413 to too_large[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m maps status 415 to unsupported[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m maps status 422 to invalid[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m maps status 503 to unavailable[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m maps status 401 to unauthorized[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m maps status 500 to server[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m reports a network failure and an abort[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m copes with a reply that is not JSON[39m[32m 0[2mms[22m[39m
+[31m     [31m├ù[31m gives readable fallbacks when the server sends no detail[39m[32m 0[2mms[22m[39m
+   [31mΓ¥»[39m UploadForm [2m(10)[22m
+     [32mΓ£ô[39m refuses a wrong file type before uploading[32m 126[2mms[22m[39m
+[31m     [31m├ù[31m names the camera after the file and uploads with the chosen options[39m[33m 305[2mms[22m[39m
+     [32mΓ£ô[39m checks Check every nth frame = 0 before sending anything[32m 224[2mms[22m[39m
+     [32mΓ£ô[39m checks Check every nth frame = 1.5 before sending anything[32m 278[2mms[22m[39m
+     [32mΓ£ô[39m checks Raise a violation after = 0.1 before sending anything[32m 280[2mms[22m[39m
+     [32mΓ£ô[39m checks Remember equipment for = abc before sending anything[32m 279[2mms[22m[39m
+     [32mΓ£ô[39m checks End a violation after =  before sending anything[32m 186[2mms[22m[39m
+     [32mΓ£ô[39m needs a camera name[32m 110[2mms[22m[39m
+[31m     [31m├ù[31m shows the server's reason and lets the person try again[39m[32m 108[2mms[22m[39m
+[31m     [31m├ù[31m stops an upload without showing an error[39m[32m 136[2mms[22m[39m
+   [31mΓ¥»[39m JobCard [2m(5)[22m
+[31m     [31m├ù[31m shows progress and cancels a running analysis[39m[32m 81[2mms[22m[39m
+     [32mΓ£ô[39m says a queued job is waiting and a stopping job is stopping[32m 11[2mms[22m[39m
+[31m     [31m├ù[31m shows the result and downloads the annotated video with the key[39m[33m 1077[2mms[22m[39m
+     [32mΓ£ô[39m shows a failure reason and a note about kept violations after a cancel[32m 6[2mms[22m[39m
+[31m     [31m├ù[31m shows an error when the cancel fails[39m[32m 70[2mms[22m[39m
+   [31mΓ¥»[39m AnalyzePage [2m(9)[22m
+[31m     [31m├ù[31m explains how to switch analysis on when the server has no model[39m[32m 14[2mms[22m[39m
+[31m     [31m├ù[31m says what to do when there are no analyses yet[39m[32m 4[2mms[22m[39m
+[31m     [31m├ù[31m does not print half-empty text when the server gives no model details[39m[32m 3[2mms[22m[39m
+[31m     [31m├ù[31m refreshes while a job is active, then stops[39m[32m 8[2mms[22m[39m
+[31m     [31m├ù[31m lists the violations of the selected analysis[39m[32m 3[2mms[22m[39m
+[31m     [31m├ù[31m says plainly when a finished video had no violations[39m[32m 2[2mms[22m[39m
+[31m     [31m├ù[31m warns that 'no violations' is weak evidence when most people could not be judged, and explains why[39m[32m 2[2mms[22m[39m
+[31m     [31m├ù[31m shows the violations under the card that was opened, and the button toggles[39m[32m 1[2mms[22m[39m
+[31m     [31m├ù[31m shows the API's message when the model cannot be queried[39m[32m 1[2mms[22m[39m
+   [31mΓ¥»[39m App navigation [2m(1)[22m
+[31m     [31m├ù[31m opens the analyse page from the top bar[39m[33m 1045[2mms[22m[39m
+node.exe : 
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[31mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[39m[1m[41m Failed Tests 28 [49m[22m[31mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mformatting helpers[2m > [22mreads the analyse routes
+[31m[1mAssertionError[22m: expected { page: 'home' } to deeply equal { page: 'analyze', jobId: null }[39m
+
+[32m- Expected[39m
+[31m+ Received[39m
+
+[2m  {[22m
+[32m-   "jobId": null,[39m
+[32m-   "page": "analyze",[39m
+[31m+   "page": "home",[39m
+[2m  }[22m
+
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m91:36[22m[39m
+    [90m 89|[39m   })[33m;[39m
+    [90m 90|[39m   [34mit[39m([32m"reads the analyse routes"[39m[33m,[39m () [33m=>[39m {
+    [90m 91|[39m     expect(parseHash("#/analyze")).toEqual({ page: "analyze", jobId: nΓÇª
+    [90m   |[39m                                    [31m^[39m
+    [90m 92|[39m     expect(parseHash("#/analyze/0123456789ab")).toEqual({ page: "analyΓÇª
+    [90m 93|[39m     [34mexpect[39m([34mparseHash[39m([32m"#/analyze/not-an-id"[39m))[33m.[39m[34mtoEqual[39m({ page[33m:[39m [32m"home"[39m })[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[1/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22msends the file, the options and the key, and reports progress
+[31m[1mTypeError[22m: uploadAnalysis is not a function[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m100:21[22m[39m
+    [90m 98|[39m   it("sends the file, the options and the key, and reports progress", ΓÇª
+    [90m 99|[39m     [35mconst[39m seen[33m:[39m number[] [33m=[39m [][33m;[39m
+    [90m100|[39m     const promise = uploadAnalysis(settings, video(), options, (f) => ΓÇª
+    [90m   |[39m                     [31m^[39m
+    [90m101|[39m     [35mconst[39m xhr [33m=[39m [33mFakeXHR[39m[33m.[39mlast[33m;[39m
+    [90m102|[39m     [34mexpect[39m(xhr[33m.[39mmethod)[33m.[39m[34mtoBe[39m([32m"POST"[39m)[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[2/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22momits the key header when none is set
+[31m[1mTypeError[22m: uploadAnalysis is not a function[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m116:10[22m[39m
+    [90m114|[39m   })[33m;[39m
+    [90m115|[39m   [34mit[39m([32m"omits the key header when none is set"[39m[33m,[39m () [33m=>[39m {
+    [90m116|[39m     void uploadAnalysis({ ...settings, apiKey: "" }, video(), options,ΓÇª
+    [90m   |[39m          [31m^[39m
+    [90m117|[39m     [34mexpect[39m([33mFakeXHR[39m[33m.[39mlast[33m.[39mheaders)[33m.[39mnot[33m.[39m[34mtoHaveProperty[39m([32m"X-API-Key"[39m)[33m;[39m
+    [90m118|[39m   })[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[3/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mmaps status 413 to too_large
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mmaps status 415 to unsupported
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mmaps status 422 to invalid
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mmaps status 503 to unavailable
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mmaps status 401 to unauthorized
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mmaps status 500 to server
+[31m[1mTypeError[22m: uploadAnalysis is not a function[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m127:21[22m[39m
+    [90m125|[39m     [[34m500[39m[33m,[39m [32m"server"[39m[33m,[39m [32m"reported a problem"[39m][33m,[39m
+    [90m126|[39m   ])([32m"maps status %i to %s"[39m[33m,[39m [35masync[39m (status[33m,[39m kind[33m,[39m text) [33m=>[39m {
+    [90m127|[39m     const promise = uploadAnalysis(settings, video(), options, () => {ΓÇª
+    [90m   |[39m                     [31m^[39m
+    [90m128|[39m     [33mFakeXHR[39m[33m.[39mlast[33m.[39m[34mrespond[39m(status[33m,[39m { detail[33m:[39m text })[33m;[39m
+    [90m129|[39m     [35mconst[39m error [33m=[39m ([35mawait[39m promise[33m.[39m[35mcatch[39m((e) [33m=>[39m e)) [35mas[39m [33mApiError[39m[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[4/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mreports a network failure and an abort
+[31m[1mTypeError[22m: uploadAnalysis is not a function[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m134:21[22m[39m
+    [90m132|[39m   })[33m;[39m
+    [90m133|[39m   [34mit[39m([32m"reports a network failure and an abort"[39m[33m,[39m [35masync[39m () [33m=>[39m {
+    [90m134|[39m     const failing = uploadAnalysis(settings, video(), options, () => {ΓÇª
+    [90m   |[39m                     [31m^[39m
+    [90m135|[39m     [33mFakeXHR[39m[33m.[39mlast[33m.[39m[34monerror[39m[33m![39m()[33m;[39m
+    [90m136|[39m     expect(((await failing.catch((e) => e)) as ApiError).kind).toBe("nΓÇª
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[5/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mcopes with a reply that is not JSON
+[31m[1mTypeError[22m: uploadAnalysis is not a function[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m148:21[22m[39m
+    [90m146|[39m   })[33m;[39m
+    [90m147|[39m   [34mit[39m([32m"copes with a reply that is not JSON"[39m[33m,[39m [35masync[39m () [33m=>[39m {
+    [90m148|[39m     const promise = uploadAnalysis(settings, video(), options, () => {ΓÇª
+    [90m   |[39m                     [31m^[39m
+    [90m149|[39m     Object.assign(FakeXHR.last, { status: 502, responseText: "<html>baΓÇª
+    [90m150|[39m     [33mFakeXHR[39m[33m.[39mlast[33m.[39m[34monload[39m[33m![39m()[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[6/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mupload client[2m > [22mgives readable fallbacks when the server sends no detail
+[31m[1mTypeError[22m: errorFor is not a function[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m154:12[22m[39m
+    [90m152|[39m   })[33m;[39m
+    [90m153|[39m   it("gives readable fallbacks when the server sends no detail", () =>ΓÇª
+    [90m154|[39m     [34mexpect[39m([34merrorFor[39m([34m413[39m[33m,[39m [32m""[39m)[33m.[39mmessage)[33m.[39m[34mtoMatch[39m([36m/too large/[39m)[33m;[39m
+    [90m   |[39m            [31m^[39m
+    [90m155|[39m     [34mexpect[39m([34merrorFor[39m([34m415[39m[33m,[39m [32m""[39m)[33m.[39mmessage)[33m.[39m[34mtoMatch[39m([36m/isn't 
+supported/[39m)[33m;[39m
+    [90m156|[39m     [34mexpect[39m([34merrorFor[39m([34m503[39m[33m,[39m [32m""[39m)[33m.[39mmessage)[33m.[39m[34mtoMatch[39m([36m/isn't 
+available/[39m)[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[7/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mUploadForm[2m > [22mnames the camera after the file and uploads with the chosen options
+[31m[1mTestingLibraryElementError[22m[39m: Unable to find an accessible element with the role "button" and name "Uploading"
+
+Here are the accessible roles:
+
+  form:
+
+  Name "Analyse a video":
+  [36m<form[39m
+    [33maria-label[39m=[32m"Analyse a video"[39m
+    [33mclass[39m=[32m"upload"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  paragraph:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"drop__text"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  strong:
+
+  Name "":
+  [36m<strong />[39m
+
+  --------------------------------------------------
+  textbox:
+
+  Name "Camera name":
+  [36m<input[39m
+    [33mid[39m=[32m"camera"[39m
+    [33mmaxlength[39m=[32m"120"[39m
+    [33mvalue[39m=[32m"north.gate"[39m
+  [36m/>[39m
+
+  Name "Check every nth frame":
+  [36m<input[39m
+    [33mid[39m=[32m"stride"[39m
+    [33minputmode[39m=[32m"numeric"[39m
+    [33mvalue[39m=[32m"2"[39m
+  [36m/>[39m
+
+  Name "Raise a violation after (seconds)":
+  [36m<input[39m
+    [33mid[39m=[32m"open"[39m
+    [33minputmode[39m=[32m"decimal"[39m
+    [33mvalue[39m=[32m"3"[39m
+  [36m/>[39m
+
+  Name "End a violation after (seconds)":
+  [36m<input[39m
+    [33mid[39m=[32m"close"[39m
+    [33minputmode[39m=[32m"decimal"[39m
+    [33mvalue[39m=[32m"2"[39m
+  [36m/>[39m
+
+  Name "Remember equipment for (seconds)":
+  [36m<input[39m
+    [33mid[39m=[32m"memory"[39m
+    [33minputmode[39m=[32m"decimal"[39m
+    [33mvalue[39m=[32m"5"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  group:
+
+  Name "":
+  [36m<details[39m
+    [33mclass[39m=[32m"advanced"[39m
+    [33mopen[39m=[32m""[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  alert:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"error"[39m
+    [33mrole[39m=[32m"alert"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "Analyse video":
+  [36m<button[39m
+    [33mclass[39m=[32m"btn"[39m
+    [33mtype[39m=[32m"submit"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<form[39m
+      [33maria-label[39m=[32m"Analyse a video"[39m
+      [33mclass[39m=[32m"upload"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"drop"[39m
+      [36m>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"drop__text"[39m
+        [36m>[39m
+          [36m<strong>[39m
+            [0mnorth.gate.mp4[0m
+          [36m</strong>[39m
+          [0m ([0m
+          [0m3 B[0m
+          [0m)[0m
+        [36m</p>[39m
+        [36m<label[39m
+          [33mclass[39m=[32m"btn btn--quiet drop__pick"[39m
+        [36m>[39m
+          [0mChoose a different video[0m
+          [36m<input[39m
+            [33maccept[39m=[32m".mp4,.mov"[39m
+            [33mtype[39m=[32m"file"[39m
+          [36m/>[39m
+        [36m</label>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"hint"[39m
+        [36m>[39m
+          [0mUp to 200 MB and 10 minutes. [0m
+          [0mThe original video is deleted from the server once it has been analysed.[0m
+        [36m</p>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"field"[39m
+      [36m>[39m
+        [36m<label[39m
+          [33mfor[39m=[32m"camera"[39m
+        [36m>[39m
+          [0mCamera name[0m
+        [36m</label>[39m
+        [36m<input[39m
+          [33mid[39m=[32m"camera"[39m
+          [33mmaxlength[39m=[32m"120"[39m
+          [33mvalue[39m=[32m"north.gate"[39m
+        [36m/>[39m
+      [36m</div>[39m
+      [36m<details[39m
+        [33mclass[39m=[32m"advanced"[39m
+        [33mopen[39m=[32m""[39m
+      [36m>[39m
+        [36m<summary>[39m
+          [0mTiming settings[0m
+        [36m</summary>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"grid"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"stride"[39m
+            [36m>[39m
+              [0mCheck every nth frame[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"stride"[39m
+              [33minputmode[39m=[32m"numeric"[39m
+              [33mvalue[39m=[32m"2"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0m1 checks every frame. Higher is faster but can miss short events.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"open"[39m
+            [36m>[39m
+              [0mRaise a violation after (seconds)[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"open"[39m
+              [33minputmode[39m=[32m"decimal"[39m
+              [33mvalue[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0mHow long someone must be seen without equipment.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"close"[39m
+            [36m>[39m
+              [0mEnd a violation after (seconds)[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"close"[39m
+              [33minputmode[39m=[32m"decimal"[39m
+              [33mvalue[39m=[32m"2"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0mHow long the person must be clear before it ends.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"memory"[39m
+            [36m>[39m
+              [0mRemember equipment for (seconds)[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"memory"[39m
+              [33minputmode[39m=[32m"decimal"[39m
+              [33mvalue[39m=[32m"5"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0mStops a briefly missed helmet or vest from counting. 0 turns it off.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+      [36m</details>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0mThe upload failed.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"upload__actions"[39m
+      [36m>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn"[39m
+          [33mtype[39m=[32m"submit"[39m
+        [36m>[39m
+          [0mAnalyse video[0m
+        [36m</button>[39m
+      [36m</div>[39m
+    [36m</form>[39m
+  [36m</div>[39m
+[36m</body>[39m
+[90m [2mΓ¥»[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m183:19[22m[39m
+    [90m181|[39m     await user.click(screen.getByRole("button", { name: "Analyse videoΓÇª
+    [90m182|[39m
+    [90m183|[39m     expect(screen.getByRole("button", { name: "Uploading" })).toBeDisaΓÇª
+    [90m   |[39m                   [31m^[39m
+    [90m184|[39m     [35mconst[39m xhr [33m=[39m [33mFakeXHR[39m[33m.[39mlast[33m;[39m
+    [90m185|[39m     [34mexpect[39m(xhr[33m.[39mbody[33m![39m[33m.[39m[35mget[39m([32m"camera_id"[39m))[33m.[39m[34mtoBe[39m([32m"north.gate"[39m)[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[8/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mUploadForm[2m > [22mshows the server's reason and lets the person try again
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'respond')[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m228:28[22m[39m
+    [90m226|[39m     await user.upload(screen.getByLabelText(/Choose a video/), video()ΓÇª
+    [90m227|[39m     await user.click(screen.getByRole("button", { name: "Analyse videoΓÇª
+    [90m228|[39m     act(() => FakeXHR.last.respond(422, { detail: "the video is longerΓÇª
+    [90m   |[39m                            [31m^[39m
+    [90m229|[39m     expect(await screen.findByRole("alert")).toHaveTextContent("longerΓÇª
+    [90m230|[39m     expect(screen.getByRole("button", { name: "Analyse video" })).toBeΓÇª
+[90m [2mΓ¥»[22m node_modules/@testing-library/react/dist/act-compat.js:[2m47:24[22m[39m
+[90m [2mΓ¥»[22m process.env.NODE_ENV.exports.act node_modules/react/cjs/react.development.js:[2m890:22[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/react/dist/act-compat.js:[2m46:25[22m[39m
+[90m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m228:5[22m[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[9/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mUploadForm[2m > [22mstops an upload without showing an error
+[31m[1mTestingLibraryElementError[22m[39m: Unable to find an accessible element with the role "button" and name "Stop upload"
+
+Here are the accessible roles:
+
+  form:
+
+  Name "Analyse a video":
+  [36m<form[39m
+    [33maria-label[39m=[32m"Analyse a video"[39m
+    [33mclass[39m=[32m"upload"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  paragraph:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"drop__text"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"hint"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  strong:
+
+  Name "":
+  [36m<strong />[39m
+
+  --------------------------------------------------
+  textbox:
+
+  Name "Camera name":
+  [36m<input[39m
+    [33mid[39m=[32m"camera"[39m
+    [33mmaxlength[39m=[32m"120"[39m
+    [33mvalue[39m=[32m"site"[39m
+  [36m/>[39m
+
+  Name "Check every nth frame":
+  [36m<input[39m
+    [33mid[39m=[32m"stride"[39m
+    [33minputmode[39m=[32m"numeric"[39m
+    [33mvalue[39m=[32m"1"[39m
+  [36m/>[39m
+
+  Name "Raise a violation after (seconds)":
+  [36m<input[39m
+    [33mid[39m=[32m"open"[39m
+    [33minputmode[39m=[32m"decimal"[39m
+    [33mvalue[39m=[32m"3"[39m
+  [36m/>[39m
+
+  Name "End a violation after (seconds)":
+  [36m<input[39m
+    [33mid[39m=[32m"close"[39m
+    [33minputmode[39m=[32m"decimal"[39m
+    [33mvalue[39m=[32m"2"[39m
+  [36m/>[39m
+
+  Name "Remember equipment for (seconds)":
+  [36m<input[39m
+    [33mid[39m=[32m"memory"[39m
+    [33minputmode[39m=[32m"decimal"[39m
+    [33mvalue[39m=[32m"5"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  group:
+
+  Name "":
+  [36m<details[39m
+    [33mclass[39m=[32m"advanced"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  alert:
+
+  Name "":
+  [36m<p[39m
+    [33mclass[39m=[32m"error"[39m
+    [33mrole[39m=[32m"alert"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+  button:
+
+  Name "Analyse video":
+  [36m<button[39m
+    [33mclass[39m=[32m"btn"[39m
+    [33mtype[39m=[32m"submit"[39m
+  [36m/>[39m
+
+  --------------------------------------------------
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<form[39m
+      [33maria-label[39m=[32m"Analyse a video"[39m
+      [33mclass[39m=[32m"upload"[39m
+    [36m>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"drop"[39m
+      [36m>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"drop__text"[39m
+        [36m>[39m
+          [36m<strong>[39m
+            [0msite.mp4[0m
+          [36m</strong>[39m
+          [0m ([0m
+          [0m3 B[0m
+          [0m)[0m
+        [36m</p>[39m
+        [36m<label[39m
+          [33mclass[39m=[32m"btn btn--quiet drop__pick"[39m
+        [36m>[39m
+          [0mChoose a different video[0m
+          [36m<input[39m
+            [33maccept[39m=[32m".mp4,.mov"[39m
+            [33mtype[39m=[32m"file"[39m
+          [36m/>[39m
+        [36m</label>[39m
+        [36m<p[39m
+          [33mclass[39m=[32m"hint"[39m
+        [36m>[39m
+          [0mUp to 200 MB and 10 minutes. [0m
+          [0mThe original video is deleted from the server once it has been analysed.[0m
+        [36m</p>[39m
+      [36m</div>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"field"[39m
+      [36m>[39m
+        [36m<label[39m
+          [33mfor[39m=[32m"camera"[39m
+        [36m>[39m
+          [0mCamera name[0m
+        [36m</label>[39m
+        [36m<input[39m
+          [33mid[39m=[32m"camera"[39m
+          [33mmaxlength[39m=[32m"120"[39m
+          [33mvalue[39m=[32m"site"[39m
+        [36m/>[39m
+      [36m</div>[39m
+      [36m<details[39m
+        [33mclass[39m=[32m"advanced"[39m
+      [36m>[39m
+        [36m<summary>[39m
+          [0mTiming settings[0m
+        [36m</summary>[39m
+        [36m<div[39m
+          [33mclass[39m=[32m"grid"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"stride"[39m
+            [36m>[39m
+              [0mCheck every nth frame[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"stride"[39m
+              [33minputmode[39m=[32m"numeric"[39m
+              [33mvalue[39m=[32m"1"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0m1 checks every frame. Higher is faster but can miss short events.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"open"[39m
+            [36m>[39m
+              [0mRaise a violation after (seconds)[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"open"[39m
+              [33minputmode[39m=[32m"decimal"[39m
+              [33mvalue[39m=[32m"3"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0mHow long someone must be seen without equipment.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"close"[39m
+            [36m>[39m
+              [0mEnd a violation after (seconds)[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"close"[39m
+              [33minputmode[39m=[32m"decimal"[39m
+              [33mvalue[39m=[32m"2"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0mHow long the person must be clear before it ends.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"field"[39m
+          [36m>[39m
+            [36m<label[39m
+              [33mfor[39m=[32m"memory"[39m
+            [36m>[39m
+              [0mRemember equipment for (seconds)[0m
+            [36m</label>[39m
+            [36m<input[39m
+              [33mid[39m=[32m"memory"[39m
+              [33minputmode[39m=[32m"decimal"[39m
+              [33mvalue[39m=[32m"5"[39m
+            [36m/>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"hint"[39m
+            [36m>[39m
+              [0mStops a briefly missed helmet or vest from counting. 0 turns it off.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</div>[39m
+      [36m</details>[39m
+      [36m<p[39m
+        [33mclass[39m=[32m"error"[39m
+        [33mrole[39m=[32m"alert"[39m
+      [36m>[39m
+        [0mThe upload failed.[0m
+      [36m</p>[39m
+      [36m<div[39m
+        [33mclass[39m=[32m"upload__actions"[39m
+      [36m>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn"[39m
+          [33mtype[39m=[32m"submit"[39m
+        [36m>[39m
+          [0mAnalyse video[0m
+        [36m</button>[39m
+      [36m</div>[39m
+    [36m</form>[39m
+  [36m</div>[39m
+[36m</body>[39m
+[90m [2mΓ¥»[22m Object.getElementError node_modules/@testing-library/dom/dist/config.js:[2m37:19[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m76:38[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m52:17[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m95:19[22m[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m238:29[22m[39m
+    [90m236|[39m     await user.upload(screen.getByLabelText(/Choose a video/), video()ΓÇª
+    [90m237|[39m     await user.click(screen.getByRole("button", { name: "Analyse videoΓÇª
+    [90m238|[39m     await user.click(screen.getByRole("button", { name: "Stop upload" ΓÇª
+    [90m   |[39m                             [31m^[39m
+    [90m239|[39m     await waitFor(() => expect(screen.getByRole("button", { name: "AnaΓÇª
+    [90m240|[39m     [34mexpect[39m(screen[33m.[39m[34mqueryByRole[39m([32m"alert"[39m))[33m.[39mnot[33m.[39m[34mtoBeInTheDocument[39m()[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[10/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mJobCard[2m > [22mshows progress and cancels a running analysis
+[31m[1mTypeError[22m: undefined is not iterable (cannot read property Symbol(Symbol.iterator))[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m254:28[22m[39m
+    [90m252|[39m     expect(screen.getByLabelText("Progress for site.mp4")).toHaveValueΓÇª
+    [90m253|[39m     await userEvent.click(screen.getByRole("button", { name: "Cancel aΓÇª
+    [90m254|[39m     const [target, init] = fetchMock.mock.calls[0] as unknown as [striΓÇª
+    [90m   |[39m                            [31m^[39m
+    [90m255|[39m     expect(target).toBe("http://api.test/api/v1/analyses/aaaaaaaaaaaa/ΓÇª
+    [90m256|[39m     [34mexpect[39m(init[33m.[39mmethod)[33m.[39m[34mtoBe[39m([32m"POST"[39m)[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[11/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mJobCard[2m > [22mshows the result and downloads the annotated video with the key
+[31m[1mAssertionError[22m: expected "click" to be called at least once
+
+Ignored nodes: comments, script, style
+[36m<html>[31m
+  [36m<head />[31m
+  [36m<body>[31m
+    [36m<div>[31m
+      [36m<ul>[31m
+        [36m<li[31m
+          [33mclass[31m=[32m"job job--succeeded job--selected"[31m
+        [36m>[31m
+          [36m<div[31m
+            [33mclass[31m=[32m"job__head"[31m
+          [36m>[31m
+            [36m<a[31m
+              [33maria-current[31m=[32m"page"[31m
+              [33mclass[31m=[32m"job__title"[31m
+              [33mhref[31m=[32m"#/analyze/aaaaaaaaaaaa"[31m
+            [36m>[31m
+              [0msite.mp4[0m
+            [36m</a>[31m
+            [36m<span[31m
+              [33mclass[31m=[32m"badge badge--succeeded"[31m
+            [36m>[31m
+              [0mDone[0m
+            [36m</span>[31m
+          [36m</div>[31m
+          [36m<p[31m
+            [33mclass[31m=[32m"muted small job__meta"[31m
+          [36m>[31m
+            [0mCamera [0m
+            [0mgate[0m
+            [0m - started [0m
+            [0m29 Nov, 03:30 pm[0m
+          [36m</p>[31m
+          [36m<p[31m
+            [33mclass[31m=[32m"job__result"[31m
+          [36m>[31m
+            [0m1 violation found, 2 people followed. 60 frames analysed in 3.0 s (20.0 frames per second).[0m
+          [36m</p>[31m
+          [36m<p[31m
+            [33mclass[31m=[32m"error"[31m
+            [33mrole[31m=[32m"alert"[31m
+          [36m>[31m
+            [0mCould not download the video.[0m
+          [36m</p>[31m
+          [36m<div[31m
+            [33mclass[31m=[32m"job__actions"[31m
+          [36m>[31m
+            [36m<a[31m
+              [33maria-expanded[31m=[32m"true"[31m
+              [33mclass[31m=[32m"btn btn--quiet"[31m
+              [33mhref[31m=[32m"#/analyze"[31m
+            [36m>[31m
+              [0mHide violations[0m
+            [36m</a>[31m
+            [36m<button[31m
+              [33mclass[31m=[32m"btn btn--quiet"[31m
+              [33mtype[31m=[32m"button"[31m
+            [36m>[31m
+              [0mDownload annotated video[0m
+            [36m</button>[31m
+          [36m</div>[31m
+        [36m</li>[31m
+      [36m</ul>[31m
+    [36m</div>[31m
+  [36m</body>[31m
+[36m</html>[31m[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m275:39[22m[39m
+    [90m273|[39m     expect(screen.getByText(/1 violation found, 2 people followed/)).tΓÇª
+    [90m274|[39m     await userEvent.click(screen.getByRole("button", { name: "DownloadΓÇª
+    [90m275|[39m     [35mawait[39m [34mwaitFor[39m(() [33m=>[39m [34mexpect[39m(click)[33m.[39m[34mtoHaveBeenCalled[39m())[33m;[39m
+    [90m   |[39m                                       [31m^[39m
+    [90m276|[39m     const [target, init] = fetchMock.mock.calls[0] as unknown as [striΓÇª
+    [90m277|[39m     expect(target).toBe("http://api.test/api/v1/analyses/aaaaaaaaaaaa/ΓÇª
+[90m [2mΓ¥»[22m runWithExpensiveErrorDiagnosticsDisabled node_modules/@testing-library/dom/dist/config.js:[2m47:12[22m[39m
+[90m [2mΓ¥»[22m checkCallback node_modules/@testing-library/dom/dist/wait-for.js:[2m124:77[22m[39m
+[90m [2mΓ¥»[22m Timeout.checkRealTimersCallback node_modules/@testing-library/dom/dist/wait-for.js:[2m118:16[22m[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[12/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mJobCard[2m > [22mshows an error when the cancel fails
+[31m[1mError[22m: [2mexpect([22m[31melement[31m[2m).toHaveTextContent()[22m
+
+Expected element to have text content:
+[32m  already succeeded[31m
+Received:
+[31m  Could not stop it.[31m[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m292:46[22m[39m
+    [90m290|[39m     render(<ul><JobCard job={job()} settings={settings} selected={falsΓÇª
+    [90m291|[39m     await userEvent.click(screen.getByRole("button", { name: "Cancel aΓÇª
+    [90m292|[39m     expect(await screen.findByRole("alert")).toHaveTextContent("alreadΓÇª
+    [90m   |[39m                                              [31m^[39m
+    [90m293|[39m   })[33m;[39m
+    [90m294|[39m })[33m;[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[13/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mexplains how to switch analysis on when the server has no model
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22msays what to do when there are no analyses yet
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mdoes not print half-empty text when the server gives no model details
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mrefreshes while a job is active, then stops
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mlists the violations of the selected analysis
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22msays plainly when a finished video had no violations
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mwarns that 'no violations' is weak evidence when most people could not be judged, and explains 
+why
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mshows the violations under the card that was opened, and the button toggles
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mAnalyzePage[2m > [22mshows the API's message when the model cannot be queried
+[31m[1mTypeError[22m: useInterval is not a function[39m
+[36m [2mΓ¥»[22m AnalyzePage src/components/AnalyzePage.tsx:[2m20:3[22m[39m
+    [90m 18|[39m     [34monIncidentsChanged[39m()[33m;[39m
+    [90m 19|[39m   }[33m,[39m [jobs[33m,[39m onIncidentsChanged])[33m;[39m
+    [90m 20|[39m   [34museInterval[39m(refresh[33m,[39m anyActive [33m?[39m [33mPOLL_MS[39m [33m:[39m [35mnull[39m)[33m;[39m
+    [90m   |[39m   [31m^[39m
+    [90m 21|[39m
+    [90m 22|[39m   [35mif[39m (model[33m.[39merror [33m&&[39m [33m![39mmodel[33m.[39mdata) {
+[90m [2mΓ¥»[22m Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:[2m28571:20[22m[39m
+[90m [2mΓ¥»[22m renderWithHooks node_modules/react-dom/cjs/react-dom-client.development.js:[2m8030:22[22m[39m
+[90m [2mΓ¥»[22m updateFunctionComponent node_modules/react-dom/cjs/react-dom-client.development.js:[2m10569:19[22m[39m
+[90m [2mΓ¥»[22m beginWork node_modules/react-dom/cjs/react-dom-client.development.js:[2m12205:18[22m[39m
+[90m [2mΓ¥»[22m runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:[2m1048:13[22m[39m
+[90m [2mΓ¥»[22m performUnitOfWork node_modules/react-dom/cjs/react-dom-client.development.js:[2m19176:22[22m[39m
+[90m [2mΓ¥»[22m workLoopSync node_modules/react-dom/cjs/react-dom-client.development.js:[2m19004:41[22m[39m
+[90m [2mΓ¥»[22m renderRootSync node_modules/react-dom/cjs/react-dom-client.development.js:[2m18985:11[22m[39m
+[90m [2mΓ¥»[22m performWorkOnRoot node_modules/react-dom/cjs/react-dom-client.development.js:[2m18094:35[22m[39m
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[14/15]ΓÄ»[22m[39m
+
+[41m[1m FAIL [22m[49m src/test/analyze.test.tsx[2m > [22mApp navigation[2m > [22mopens the analyse page from the top bar
+[31m[1mTestingLibraryElementError[22m[39m: Unable to find role="heading" and name "Check a video"
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"shell"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"top"[39m
+      [36m>[39m
+        [36m<a[39m
+          [33mclass[39m=[32m"brand"[39m
+          [33mhref[39m=[32m"#/"[39m
+        [36m>[39m
+          [0mVisionGuard[0m
+        [36m</a>[39m
+        [36m<nav[39m
+          [33maria-label[39m=[32m"Pages"[39m
+        [36m>[39m
+          [36m<a[39m
+            [33maria-current[39m=[32m"page"[39m
+            [33mhref[39m=[32m"#/"[39m
+          [36m>[39m
+            [0mReview[0m
+          [36m</a>[39m
+          [36m<a[39m
+            [33mhref[39m=[32m"#/analyze"[39m
+          [36m>[39m
+            [0mCheck a video[0m
+          [36m</a>[39m
+          [36m<a[39m
+            [33mhref[39m=[32m"#/stats"[39m
+          [36m>[39m
+            [0mOverview[0m
+          [36m</a>[39m
+        [36m</nav>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn--quiet"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnection[0m
+        [36m</button>[39m
+      [36m</header>[39m
+      [36m<main[39m
+        [33mclass[39m=[32m"desk desk--home"[39m
+      [36m>[39m
+        [36m<nav[39m
+          [33maria-label[39m=[32m"Incidents"[39m
+          [33mclass[39m=[32m"list"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"list__head"[39m
+          [36m>[39m
+            [36m<h2>[39m
+              [0mCases found[0m
+            [36m</h2>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted small"[39m
+            [36m>[39m
+              [0mOne case is one person breaking one rule for a stretch of time. Pick one to review.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"filters"[39m
+          [36m>[39m
+            [36m<label>[39m
+              [0mStatus[0m
+              [36m<select>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m>[39m
+                  [0mAll[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"open"[39m
+                [36m>[39m
+                  [0mNeeds review[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"acknowledged"[39m
+                [36m>[39m
+                  [0mAcknowledged[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"resolved"[39m
+                [36m>[39m
+                  [0mResolved[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"false_positive"[39m
+                [36m>[39m
+                  [0mFalse alarm[0m
+                [36m</option>[39m
+              [36m</select>[39m
+            [36m</label>[39m
+            [36m<label>[39m
+              [0mRule[0m
+              [36m<select>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m>[39m
+                  [0mAll[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"no_helmet"[39m
+                [36m>[39m
+                  [0mNo helmet[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"no_vest"[39m
+                [36m>[39m
+                  [0mNo vest[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"zone_intrusion"[39m
+                [36m>[39m
+                  [0mRestricted zone[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"forklift_proximity"[39m
+                [36m>[39m
+                  [0mClose to forklift[0m
+                [36m</option>[39m
+              [36m</select>[39m
+            [36m</label>[39m
+            [36m<label>[39m
+              [0mHappening[0m
+              [36m<select>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m>[39m
+                  [0mAny time[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"true"[39m
+                [36m>[39m
+                  [0mNow[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"false"[39m
+                [36m>[39m
+                  [0mEnded[0m
+                [36m</option>[39m
+              [36m</select>[39m
+            [36m</label>[39m
+          [36m</div>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted pad"[39m
+          [36m>[39m
+            [0mNo cases yet. Use Check a video, and what it finds will appear here.[0m
+          [36m</p>[39m
+          [36m<ul />[39m
+        [36m</nav>[39m
+        [36m<section[39m
+          [33mclass[39m=[32m"pane"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"detail start"[39m
+          [36m>[39m
+            [36m<h2>[39m
+              [0mFind missing helmets and vests in site video[0m
+            [36m</h2>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"lead"[39m
+            [36m>[39m
+              [0mVisionGuard checks a video for people without a helmet or safety vest, and for people too close to a forklift. Every case it finds is saved with pictures, so a 
+person can confirm it.[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"start__status"[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [0mNo cases yet. Start by checking a video.[0m
+            [36m</p>[39m
+            [36m<ol[39m
+              [33mclass[39m=[32m"steps"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [36m<h3>[39m
+                  [36m<a[39m
+                    [33mhref[39m=[32m"#/analyze"[39m
+                  [36m>[39m
+                    [0mCheck a video[0m
+                  [36m</a>[39m
+                [36m</h3>[39m
+                [36m<p>[39m
+                  [0mChoose a clip from a site camera. The VisionGuard server you are connected to analyses it and lists what it found.[0m
+                [36m</p>[39m
+              [36m</li>[39m
+              [36m<li>[39m
+                [36m<h3>[39m
+                  [0mReview the cases[0m
+                [36m</h3>[39m
+                [36m<p>[39m
+                  [0mPick a case from the list on the left. Look at the pictures, then mark it as a real problem or a false alarm. The system suggests; a person decides.[0m
+                [36m</p>[39m
+              [36m</li>[39m
+              [36m<li>[39m
+                [36m<h3>[39m
+                  [36m<a[39m
+                    [33mhref[39m=[32m"#/stats"[39m
+                  [36m>[39m
+                    [0mSee the overview[0m
+                  [36m</a>[39m
+                [36m</h3>[39m
+                [36m<p>[39m
+                  [0mCounts by type, camera and day, to spot where problems keep happening.[0m
+                [36m</p>[39m
+              [36m</li>[39m
+            [36m</ol>[39m
+            [36m<h3>[39m
+              [0mWhat the labels mean[0m
+            [36m</h3>[39m
+            [36m<dl[39m
+              [33mclass[39m=[32m"meanings"[39m
+            [36m>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mNeeds review[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mNobody has looked at it yet.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mAcknowledged[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mSomeone has seen it and is dealing with it.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mResolved[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mThe problem was fixed.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mFalse alarm[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mThe system was wrong: nothing was actually broken.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+            [36m</dl>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted small"[39m
+            [36m>[39m
+              [0mThe system can be wrong. It can miss a helmet that is hidden or far away, so when it cannot tell, it says ΓÇ£could not tellΓÇ¥ instead of guessing. Each analysed 
+video shows how many people could be checked.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</section>[39m
+      [36m</main>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+
+Ignored nodes: comments, script, style
+[36m<body>[39m
+  [36m<div>[39m
+    [36m<div[39m
+      [33mclass[39m=[32m"shell"[39m
+    [36m>[39m
+      [36m<header[39m
+        [33mclass[39m=[32m"top"[39m
+      [36m>[39m
+        [36m<a[39m
+          [33mclass[39m=[32m"brand"[39m
+          [33mhref[39m=[32m"#/"[39m
+        [36m>[39m
+          [0mVisionGuard[0m
+        [36m</a>[39m
+        [36m<nav[39m
+          [33maria-label[39m=[32m"Pages"[39m
+        [36m>[39m
+          [36m<a[39m
+            [33maria-current[39m=[32m"page"[39m
+            [33mhref[39m=[32m"#/"[39m
+          [36m>[39m
+            [0mReview[0m
+          [36m</a>[39m
+          [36m<a[39m
+            [33mhref[39m=[32m"#/analyze"[39m
+          [36m>[39m
+            [0mCheck a video[0m
+          [36m</a>[39m
+          [36m<a[39m
+            [33mhref[39m=[32m"#/stats"[39m
+          [36m>[39m
+            [0mOverview[0m
+          [36m</a>[39m
+        [36m</nav>[39m
+        [36m<button[39m
+          [33mclass[39m=[32m"btn btn--quiet"[39m
+          [33mtype[39m=[32m"button"[39m
+        [36m>[39m
+          [0mConnection[0m
+        [36m</button>[39m
+      [36m</header>[39m
+      [36m<main[39m
+        [33mclass[39m=[32m"desk desk--home"[39m
+      [36m>[39m
+        [36m<nav[39m
+          [33maria-label[39m=[32m"Incidents"[39m
+          [33mclass[39m=[32m"list"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"list__head"[39m
+          [36m>[39m
+            [36m<h2>[39m
+              [0mCases found[0m
+            [36m</h2>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted small"[39m
+            [36m>[39m
+              [0mOne case is one person breaking one rule for a stretch of time. Pick one to review.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"filters"[39m
+          [36m>[39m
+            [36m<label>[39m
+              [0mStatus[0m
+              [36m<select>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m>[39m
+                  [0mAll[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"open"[39m
+                [36m>[39m
+                  [0mNeeds review[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"acknowledged"[39m
+                [36m>[39m
+                  [0mAcknowledged[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"resolved"[39m
+                [36m>[39m
+                  [0mResolved[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"false_positive"[39m
+                [36m>[39m
+                  [0mFalse alarm[0m
+                [36m</option>[39m
+              [36m</select>[39m
+            [36m</label>[39m
+            [36m<label>[39m
+              [0mRule[0m
+              [36m<select>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m>[39m
+                  [0mAll[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"no_helmet"[39m
+                [36m>[39m
+                  [0mNo helmet[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"no_vest"[39m
+                [36m>[39m
+                  [0mNo vest[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"zone_intrusion"[39m
+                [36m>[39m
+                  [0mRestricted zone[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"forklift_proximity"[39m
+                [36m>[39m
+                  [0mClose to forklift[0m
+                [36m</option>[39m
+              [36m</select>[39m
+            [36m</label>[39m
+            [36m<label>[39m
+              [0mHappening[0m
+              [36m<select>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m""[39m
+                [36m>[39m
+                  [0mAny time[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"true"[39m
+                [36m>[39m
+                  [0mNow[0m
+                [36m</option>[39m
+                [36m<option[39m
+                  [33mvalue[39m=[32m"false"[39m
+                [36m>[39m
+                  [0mEnded[0m
+                [36m</option>[39m
+
+[2m Test Files [22m [1m[31m1 failed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[31m28 failed[39m[22m[2m | [22m[1m[32m12 passed[39m[22m[90m (40)[39m
+[2m   Start at [22m 18:41:17
+[2m   Duration [22m 6.22s[2m (tests 73%, environment 19%, setup 4%, import 2%, transform 1%)[22m
+              [36m</select>[39m
+            [36m</label>[39m
+          [36m</div>[39m
+          [36m<p[39m
+            [33mclass[39m=[32m"muted pad"[39m
+          [36m>[39m
+            [0mNo cases yet. Use Check a video, and what it finds will appear here.[0m
+          [36m</p>[39m
+          [36m<ul />[39m
+        [36m</nav>[39m
+        [36m<section[39m
+          [33mclass[39m=[32m"pane"[39m
+        [36m>[39m
+          [36m<div[39m
+            [33mclass[39m=[32m"detail start"[39m
+          [36m>[39m
+            [36m<h2>[39m
+              [0mFind missing helmets and vests in site video[0m
+            [36m</h2>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"lead"[39m
+            [36m>[39m
+              [0mVisionGuard checks a video for people without a helmet or safety vest, and for people too close to a forklift. Every case it finds is saved with pictures, so a 
+person can confirm it.[0m
+            [36m</p>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"start__status"[39m
+              [33mrole[39m=[32m"status"[39m
+            [36m>[39m
+              [0mNo cases yet. Start by checking a video.[0m
+            [36m</p>[39m
+            [36m<ol[39m
+              [33mclass[39m=[32m"steps"[39m
+            [36m>[39m
+              [36m<li>[39m
+                [36m<h3>[39m
+                  [36m<a[39m
+                    [33mhref[39m=[32m"#/analyze"[39m
+                  [36m>[39m
+                    [0mCheck a video[0m
+                  [36m</a>[39m
+                [36m</h3>[39m
+                [36m<p>[39m
+                  [0mChoose a clip from a site camera. The VisionGuard server you are connected to analyses it and lists what it found.[0m
+
+                [36m</p>[39m
+              [36m</li>[39m
+              [36m<li>[39m
+                [36m<h3>[39m
+                  [0mReview the cases[0m
+                [36m</h3>[39m
+                [36m<p>[39m
+                  [0mPick a case from the list on the left. Look at the pictures, then mark it as a real problem or a false alarm. The system suggests; a person decides.[0m
+                [36m</p>[39m
+              [36m</li>[39m
+              [36m<li>[39m
+                [36m<h3>[39m
+                  [36m<a[39m
+                    [33mhref[39m=[32m"#/stats"[39m
+                  [36m>[39m
+                    [0mSee the overview[0m
+                  [36m</a>[39m
+                [36m</h3>[39m
+                [36m<p>[39m
+                  [0mCounts by type, camera and day, to spot where problems keep happening.[0m
+                [36m</p>[39m
+              [36m</li>[39m
+            [36m</ol>[39m
+            [36m<h3>[39m
+              [0mWhat the labels mean[0m
+            [36m</h3>[39m
+            [36m<dl[39m
+              [33mclass[39m=[32m"meanings"[39m
+            [36m>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mNeeds review[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mNobody has looked at it yet.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mAcknowledged[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mSomeone has seen it and is dealing with it.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mResolved[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mThe problem was fixed.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+              [36m<div>[39m
+                [36m<dt>[39m
+                  [0mFalse alarm[0m
+                [36m</dt>[39m
+                [36m<dd>[39m
+                  [0mThe system was wrong: nothing was actually broken.[0m
+                [36m</dd>[39m
+              [36m</div>[39m
+            [36m</dl>[39m
+            [36m<p[39m
+              [33mclass[39m=[32m"muted small"[39m
+            [36m>[39m
+              [0mThe system can be wrong. It can miss a helmet that is hidden or far away, so when it cannot tell, it says ΓÇ£could not tellΓÇ¥ instead of guessing. Each analysed 
+video shows how many people could be checked.[0m
+            [36m</p>[39m
+          [36m</div>[39m
+        [36m</section>[39m
+      [36m</main>[39m
+    [36m</div>[39m
+  [36m</div>[39m
+[36m</body>[39m
+[90m [2mΓ¥»[22m waitForWrapper node_modules/@testing-library/dom/dist/wait-for.js:[2m163:27[22m[39m
+[90m [2mΓ¥»[22m node_modules/@testing-library/dom/dist/query-helpers.js:[2m86:33[22m[39m
+[36m [2mΓ¥»[22m src/test/analyze.test.tsx:[2m427:25[22m[39m
+    [90m425|[39m     [34mrender[39m([33m<[39m[33mApp[39m [33m/[39m[33m>[39m)[33m;[39m
+    [90m426|[39m     await userEvent.click(within(screen.getByRole("navigation", { nameΓÇª
+    [90m427|[39m     expect(await screen.findByRole("heading", { name: "Check a video",ΓÇª
+    [90m   |[39m                         [31m^[39m
+    [90m428|[39m     expect(within(screen.getByRole("navigation", { name: "Pages" })).gΓÇª
+    [90m429|[39m     expect(screen.getByRole("link", { name: "Review" })).not.toHaveAttΓÇª
+
+[31m[2mΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»ΓÄ»[15/15]ΓÄ»[22m[39m
+

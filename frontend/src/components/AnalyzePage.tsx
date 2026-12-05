@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+﻿import { useCallback } from "react";
 import { api, type ApiSettings } from "../api";
 import { jobIsActive } from "../format";
 import { useInterval, useLoad } from "../hooks";
@@ -20,14 +20,14 @@ export function AnalyzePage({ settings, jobId, onIncidentsChanged }: { settings:
   useInterval(refresh, anyActive ? POLL_MS : null);
 
   if (model.error && !model.data) {
-    return <div className="detail" role="alert"><h2>Analyse a video</h2><p>{model.error.message}</p></div>;
+    return <div className="detail" role="alert"><h2>Check a video</h2><p>{model.error.message}</p></div>;
   }
   if (!model.data) return <div className="detail"><p className="muted">Loading</p></div>;
 
   if (!model.data.enabled) {
     return (
       <div className="detail">
-        <h2>Analyse a video</h2>
+        <h2>Check a video</h2>
         <p className="lead">Video analysis is switched off on this server.</p>
         <p>
           The server needs to know which detection model to use. Stop it, set <code>VG_WEIGHTS</code> to the model file, then start it again:
@@ -42,7 +42,7 @@ export function AnalyzePage({ settings, jobId, onIncidentsChanged }: { settings:
   const selected = items.find((j) => j.id === jobId) ?? null;
   return (
     <div className="detail">
-      <h2>Analyse a video</h2>
+      <h2>Check a video</h2>
       <p className="muted">
         {model.data.weights_name ? (
           <>Model <strong>{model.data.weights_name}</strong> at {model.data.imgsz} px, on {model.data.device}.</>
@@ -50,6 +50,10 @@ export function AnalyzePage({ settings, jobId, onIncidentsChanged }: { settings:
           "A detection model is ready."
         )}{" "}
         One video is analysed at a time; the next waits its turn.
+      </p>
+      <p className="muted">
+        Choose a clip and press Analyse video. The system looks at it frame by frame and lists every person it saw
+        without a helmet or vest. Longer or higher-resolution videos take longer. Open a result to see the pictures.
       </p>
       <UploadForm
         settings={settings}
@@ -62,7 +66,7 @@ export function AnalyzePage({ settings, jobId, onIncidentsChanged }: { settings:
 
       <h3>Recent analyses</h3>
       {jobs.error && !jobs.data && <p className="error" role="alert">{jobs.error.message}</p>}
-      {jobs.data && items.length === 0 && <p className="muted">No videos have been analysed yet. Choose one above to start.</p>}
+      {jobs.data && items.length === 0 && <p className="muted">No videos have been checked yet. Choose one above to start.</p>}
       <ul className="jobs">
         {items.map((job) => (
           <JobCard key={job.id} job={job} settings={settings} selected={job.id === jobId} onChanged={refresh}>

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+﻿import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -314,7 +314,7 @@ describe("AnalyzePage", () => {
   it("says what to do when there are no analyses yet", async () => {
     route({ "/api/v1/model": () => json(model), "/api/v1/analyses": () => json({ items: [], total: 0, limit: 20, offset: 0 }) });
     render(<AnalyzePage settings={settings} jobId={null} onIncidentsChanged={() => {}} />);
-    expect(await screen.findByText(/No videos have been analysed yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No videos have been checked yet/)).toBeInTheDocument();
     expect(screen.getByText(/best.pt/)).toBeInTheDocument();
   });
 
@@ -423,9 +423,9 @@ describe("App navigation", () => {
       return json({ items: [], total: 0, limit: 25, offset: 0 });
     }));
     render(<App />);
-    await userEvent.click(screen.getByRole("link", { name: "Analyse" }));
-    expect(await screen.findByRole("heading", { name: "Analyse a video", level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Analyse" })).toHaveAttribute("aria-current", "page");
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Check a video" }));
+    expect(await screen.findByRole("heading", { name: "Check a video", level: 2 })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Check a video" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Review" })).not.toHaveAttribute("aria-current");
   });
 });

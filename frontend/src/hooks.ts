@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "./api";
 
-export type Route = { page: "home" } | { page: "incident"; id: number } | { page: "stats" };
+export type Route =
+  | { page: "home" }
+  | { page: "incident"; id: number }
+  | { page: "stats" }
+  | { page: "analyze"; jobId: string | null };
 
 export function parseHash(hash: string): Route {
   const m = /^#\/incidents\/(\d+)$/.exec(hash);
   if (m) return { page: "incident", id: Number(m[1]) };
   if (hash === "#/stats") return { page: "stats" };
+  const a = /^#\/analyze(?:\/([0-9a-f]{12}))?$/.exec(hash);
+  if (a) return { page: "analyze", jobId: a[1] ?? null };
   return { page: "home" };
 }
 
@@ -59,4 +65,15 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]): Loaded<T> {
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { data, error, loading, reload };
+}
+
+/** Calls `tick` every `ms` while `ms` is a number; pass null to stop. The latest `tick` is always used. */
+export function useInterval(tick: () => void, ms: number | null): void {
+  const saved = useRef(tick);
+  saved.current = tick;
+  useEffect(() => {
+    if (ms === null) return;
+    const id = window.setInterval(() => saved.current(), ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
 }

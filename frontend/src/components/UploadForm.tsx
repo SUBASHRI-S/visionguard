@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+﻿import { useRef, useState } from "react";
 import { ApiError, uploadAnalysis, type ApiSettings } from "../api";
 import { fileProblem, formatBytes, percent } from "../format";
 import type { AnalysisJob, AnalysisOptions, ModelInfo } from "../types";

@@ -1,4 +1,4 @@
-export type Status = "open" | "acknowledged" | "resolved" | "false_positive";
+﻿export type Status = "open" | "acknowledged" | "resolved" | "false_positive";
 
 export interface IncidentSummary {
   id: number;
@@ -63,4 +63,84 @@ export interface Filters {
   rule_id: string;
   camera_id: string;
   active: "" | "true" | "false";
+}
+
+export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+
+export interface AnalysisSummary {
+  frames_processed: number;
+  source_frames: number;
+  fps: number;
+  frame_size: [number, number];
+  wall_seconds: number;
+  incidents: number;
+  tracks: number;
+  timing_ms: Record<string, number>;
+  /** How much could actually be judged; absent on analyses made before this was recorded. */
+  coverage?: Coverage | null;
+}
+
+export interface Coverage {
+  people: number;
+  people_judged: number;
+  people_unjudged: number;
+  helmet: { yes: number; no: number; unknown: number };
+  vest: { yes: number; no: number; unknown: number };
+  reasons: Record<string, number>;
+}
+
+export interface AnalysisJob {
+  id: string;
+  original_name: string;
+  camera_id: string;
+  status: JobStatus;
+  progress: number | null;
+  frames_done: number;
+  frames_total: number;
+  error: string | null;
+  options: {
+    stride?: number;
+    max_seconds?: number | null;
+    open_after_seconds?: number;
+    close_after_seconds?: number;
+    memory_seconds?: number;
+    zones: number;
+    work_area: boolean;
+  };
+  summary: AnalysisSummary | null;
+  cancel_requested: boolean;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  incidents_url: string;
+  video_url: string | null;
+}
+
+export interface AnalysisPage {
+  items: AnalysisJob[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ModelInfo {
+  enabled: boolean;
+  weights_name?: string | null;
+  weights_sha256?: string | null;
+  imgsz?: number | null;
+  conf?: number | null;
+  device?: string | null;
+  classes?: string[] | null;
+  max_upload_mb?: number | null;
+  max_video_seconds?: number | null;
+  allowed_extensions?: string[] | null;
+}
+
+/** What the person can choose when starting an analysis. */
+export interface AnalysisOptions {
+  camera_id: string;
+  stride: number;
+  open_after_seconds: number;
+  close_after_seconds: number;
+  memory_seconds: number;
 }
