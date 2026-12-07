@@ -385,14 +385,18 @@ def test_analysis_disabled_without_weights(tmp_path, video):
         assert c.get("/health").status_code == 200
 
 
-def test_api_key_protects_analysis_endpoints(tmp_path, video):
-    settings = Settings(db_url=f"sqlite:///{tmp_path / 'k.db'}", evidence_root=tmp_path, api_key="k" * 20,
+def test_auth_protects_analysis_endpoints(tmp_path, video):
+    from backend.core.auth import encode_jwt, hash_password
+
+    settings = Settings(db_url=f"sqlite:///{tmp_path / 'k.db'}", evidence_root=tmp_path,
+                        admin_password_hash=hash_password("x" * 10), jwt_secret="k" * 32,
                         upload_root=tmp_path / "u")
     with TestClient(create_app(settings, detector_factory=lambda: Scripted())) as c:
         assert post_video(c, video).status_code == 401
         assert c.get("/api/v1/analyses").status_code == 401
         assert c.get("/api/v1/model").status_code == 401
-        ok = c.get("/api/v1/analyses", headers={"X-API-Key": "k" * 20})
+        token = encode_jwt({"sub": "admin"}, secret="k" * 32, expires_in_seconds=60)
+        ok = c.get("/api/v1/analyses", headers={"Authorization": f"Bearer {token}"})
         assert ok.status_code == 200
 
 

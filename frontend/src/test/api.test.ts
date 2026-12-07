@@ -17,13 +17,13 @@ describe("api", () => {
     await api.listIncidents(settings, { ...NO_FILTERS, status: "open" }, 25, 0);
     const [target, init] = fetchMock.mock.calls[0];
     expect(target).toBe("http://api.test/api/v1/incidents?status=open&limit=25&offset=0");
-    expect((init as RequestInit).headers).toMatchObject({ "X-API-Key": "k" });
+    expect((init as RequestInit).headers).toMatchObject({ "Authorization": "Bearer k" });
   });
   it("omits the key header when none is set", async () => {
     const fetchMock = respond(200, {});
     vi.stubGlobal("fetch", fetchMock);
     await api.stats({ baseUrl: "http://api.test", apiKey: "" }, 14);
-    expect((fetchMock.mock.calls[0][1] as RequestInit).headers).not.toHaveProperty("X-API-Key");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).headers).not.toHaveProperty("Authorization");
   });
   it("sends the review as JSON", async () => {
     const fetchMock = respond(200, {});

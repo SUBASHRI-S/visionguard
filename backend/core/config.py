@@ -2,8 +2,15 @@
 
 VG_DB_URL            database URL (default: sqlite:///outputs/visionguard.db)
 VG_EVIDENCE_ROOT     the only folder evidence pictures may be served from (default: outputs)
-VG_API_KEY           if set, every /api request must send it in the X-API-Key header (min. 16 characters)
 VG_CORS_ORIGINS      comma-separated browser origins allowed to call the API (default: the Vite dev server)
+
+Login (POST /api/v1/auth/token issues a short-lived bearer token; every other /api request then
+needs "Authorization: Bearer <token>"). Leaving VG_JWT_SECRET unset disables the check entirely
+(dev only -- the same opt-in behaviour the old shared API key had):
+VG_ADMIN_USERNAME    the one admin account's username (default: admin)
+VG_ADMIN_PASSWORD_HASH  output of `python -m scripts.hash_password`; required together with VG_JWT_SECRET
+VG_JWT_SECRET        signs issued tokens; required together with VG_ADMIN_PASSWORD_HASH (min. 32 characters)
+VG_JWT_EXPIRES_MINUTES  how long an issued token is valid for (default: 30)
 
 Video analysis (upload a video, get incidents) is switched on only when VG_WEIGHTS is set:
 VG_WEIGHTS           path to the detector weights (best.pt). Unset = the API only serves stored incidents
@@ -23,6 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
+from dotenv import find_dotenv, load_dotenv
+
 
 class SettingsError(ValueError):
     """Raised when a setting is missing or unsafe."""
@@ -32,7 +41,10 @@ class SettingsError(ValueError):
 class Settings:
     db_url: str = "sqlite:///outputs/visionguard.db"
     evidence_root: Path = Path("outputs")
-    api_key: str | None = None
+    admin_username: str = "admin"
+    admin_password_hash: str | None = None
+    jwt_secret: str | None = None
+    jwt_expires_minutes: int = 30
     cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
     weights: Path | None = None
     person_weights: str | None = "yolo11s.pt"  # general person model: a file or an official name; None = trained model only
@@ -49,11 +61,22 @@ class Settings:
     def analysis_enabled(self) -> bool:
         return self.weights is not None
 
+    @property
+    def auth_enabled(self) -> bool:
+        return self.jwt_secret is not None
+
     def __post_init__(self) -> None:
         if not self.db_url.strip():
             raise SettingsError("VG_DB_URL must not be empty")
-        if self.api_key is not None and len(self.api_key) < 16:
-            raise SettingsError("VG_API_KEY must be at least 16 characters (or leave it unset to disable the check)")
+        if not self.admin_username.strip():
+            raise SettingsError("VG_ADMIN_USERNAME must not be empty")
+        if (self.admin_password_hash is None) != (self.jwt_secret is None):
+            raise SettingsError(
+                "VG_ADMIN_PASSWORD_HASH and VG_JWT_SECRET must be set together, or both left unset to disable login")
+        if self.jwt_secret is not None and len(self.jwt_secret) < 32:
+            raise SettingsError("VG_JWT_SECRET must be at least 32 characters (or leave it unset to disable login)")
+        if not 1 <= self.jwt_expires_minutes <= 1440:
+            raise SettingsError("VG_JWT_EXPIRES_MINUTES must be between 1 and 1440")
         for origin in self.cors_origins:
             if origin == "*" or not origin.startswith(("http://", "https://")):
                 raise SettingsError(f"CORS origin {origin!r} must be a full http(s) address; '*' is not allowed")
@@ -76,14 +99,31 @@ class Settings:
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
-        env = os.environ if env is None else env
+        if env is None:
+            # Only for the real process environment, never for a test's explicit dict: load_dotenv
+            # fills in os.environ from a .env file. find_dotenv(usecwd=True) is required -- plain
+            # load_dotenv() searches upward from the *calling source file's own location*
+            # (backend/core/), not from the directory the app is actually run from, and so would
+            # silently miss a .env sitting next to it in the repo root. override=False (the
+            # default) means a real deployment's own environment variables still win over it.
+            load_dotenv(find_dotenv(usecwd=True))
+            env = os.environ
         kwargs: dict = {}
         if env.get("VG_DB_URL"):
             kwargs["db_url"] = env["VG_DB_URL"]
         if env.get("VG_EVIDENCE_ROOT"):
             kwargs["evidence_root"] = Path(env["VG_EVIDENCE_ROOT"])
-        if env.get("VG_API_KEY"):
-            kwargs["api_key"] = env["VG_API_KEY"]
+        if env.get("VG_ADMIN_USERNAME"):
+            kwargs["admin_username"] = env["VG_ADMIN_USERNAME"]
+        if env.get("VG_ADMIN_PASSWORD_HASH"):
+            kwargs["admin_password_hash"] = env["VG_ADMIN_PASSWORD_HASH"]
+        if env.get("VG_JWT_SECRET"):
+            kwargs["jwt_secret"] = env["VG_JWT_SECRET"]
+        if env.get("VG_JWT_EXPIRES_MINUTES"):
+            try:
+                kwargs["jwt_expires_minutes"] = int(env["VG_JWT_EXPIRES_MINUTES"])
+            except ValueError:
+                raise SettingsError(f"VG_JWT_EXPIRES_MINUTES must be a whole number, got {env['VG_JWT_EXPIRES_MINUTES']!r}") from None
         if env.get("VG_CORS_ORIGINS"):
             kwargs["cors_origins"] = tuple(o.strip() for o in env["VG_CORS_ORIGINS"].split(",") if o.strip())
         text = {"VG_WEIGHTS": ("weights", Path), "VG_SAFETY_CONFIG": ("safety_config", Path),

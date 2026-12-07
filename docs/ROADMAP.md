@@ -33,8 +33,24 @@ Last updated 2026-12-05. "Done" means built **and** tested as described in `docs
 The two rejected runs are kept in the record on purpose: a worse model scored the same as a better one on the ordinary
 test split, and only the replay gate on real video told them apart.
 
-## Done this week (2026-12-05)
+## Done this week (2026-12-06)
 
+- **Admin login replaces the shared API key.** `POST /api/v1/auth/token` checks a username/password against
+  `VG_ADMIN_USERNAME`/`VG_ADMIN_PASSWORD_HASH` and issues a short-lived (`VG_JWT_EXPIRES_MINUTES`, default 30) signed
+  bearer token; every other `/api` call now needs `Authorization: Bearer <token>` instead of `X-API-Key`. The JWT
+  (`backend/core/auth.py`) is hand-rolled HS256 rather than a PyJWT/python-jose dependency — deliberately: it only
+  accepts `"alg": "HS256"` and rejects `"alg": "none"` and any other algorithm outright (the classic JWT forgery),
+  with tests for that, for a tampered payload, for a wrong secret, and for expiry. Passwords are hashed with
+  PBKDF2-HMAC-SHA256 (390,000 iterations, OWASP's 2023 minimum) via the standard library, not bcrypt/argon2, to avoid
+  a C-extension dependency that is occasionally painful on Windows. Generate a hash with `python -m scripts.hash_password`.
+  Leaving `VG_JWT_SECRET` unset disables the check entirely, same opt-in behaviour the old key had. 28 new tests in
+  `tests/test_auth.py`, plus the existing API-key tests rewritten for the new scheme.
+  The dashboard's "Connection" dialog now sends whatever you paste into it as `Authorization: Bearer <value>` (it was
+  sending `X-API-Key` before, which the backend no longer checks). **Still open:** that dialog's field is still a plain
+  text box labelled "Login token", not a real login screen — turning auth on today still means calling
+  `/api/v1/auth/token` yourself (curl, or the `/docs` page) and pasting the returned token in, with no sign-in form and
+  no handling of the token expiring after `VG_JWT_EXPIRES_MINUTES` (the dashboard will just start getting 401s and the
+  person has to fetch a new token by hand). A real login screen is "Dashboard completion" item 7 below.
 - **Tiered alert for brief exposures.** `incidents/temporal.py` gained an optional `warn_after_frames` /
   `warn_after_seconds` threshold below `open_after_frames`. A violation too short to become a full incident now fires a
   "warned" transition (tier `"warning"`) instead of leaving no trace at all. It is **off by default** and is logged to
@@ -66,9 +82,9 @@ test split, and only the replay gate on real video told them apart.
    stated machine.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
-6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory. Still to do: image
-   detection endpoint, cameras / zones / rules endpoints, live updates (WebSocket), per-user login (JWT) instead of a
-   shared key, rate limiting, PostgreSQL with Alembic migrations, analysis support in the Docker images.
+6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login (see
+   "Done this week" below). Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates
+   (WebSocket), rate limiting, PostgreSQL with Alembic migrations, analysis support in the Docker images.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
    a login screen.

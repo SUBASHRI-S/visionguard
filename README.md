@@ -1,5 +1,7 @@
 # VisionGuard
 
+[![CI](https://github.com/SUBASHRI-S/visionguard/actions/workflows/ci.yml/badge.svg)](https://github.com/SUBASHRI-S/visionguard/actions/workflows/ci.yml)
+
 VisionGuard is a computer vision system for workplace safety. It detects people, helmets, vests and vehicles in camera feeds, tracks people over time, and raises reviewable incidents when someone is missing protective equipment, enters a restricted zone, or comes close to a vehicle. Every incident keeps evidence, and the system's accuracy is measured and reported honestly.
 
 > **Project status: in development.** See the status table in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). This README only describes what is actually built and tested.
@@ -58,8 +60,25 @@ python -m uvicorn backend.main:create_app --factory --port 8000
 
 Open http://127.0.0.1:8000/docs for the interactive API page. Settings are environment variables:
 `VG_DB_URL` (default `sqlite:///outputs/visionguard.db`), `VG_EVIDENCE_ROOT` (default `outputs`),
-`VG_API_KEY` (optional; if set, send it as the `X-API-Key` header on `/api` calls) and
-`VG_CORS_ORIGINS` (browser addresses allowed to call the API).
+`VG_CORS_ORIGINS` (browser addresses allowed to call the API), and login:
+`VG_ADMIN_PASSWORD_HASH` + `VG_JWT_SECRET` (optional together; if set, `POST /api/v1/auth/token`
+with the admin username/password returns a bearer token, and every other `/api` call then needs
+`Authorization: Bearer <token>`). Generate the hash with `python -m scripts.hash_password`. Instead
+of setting these in your shell every time, you can put them in a `.env` file in this folder
+(`VG_ADMIN_PASSWORD_HASH=...` etc., one per line) and the app loads it automatically; a real
+environment variable of the same name always wins over `.env`.
+
+### Analyse a video through the API
+
+Set `VG_WEIGHTS` to turn on video analysis (it needs the full environment: `requirements.txt`, not only the backend file):
+
+```powershell
+$env:VG_WEIGHTS = "runs/n_core_imgsz960/weights/best.pt"
+python -m uvicorn backend.main:create_app --factory --port 8000
+```
+
+`POST /api/v1/analyses` takes a video file (`.mp4 .m4v .mov .avi .mkv .webm`, 200 MB and 10 minutes by default) and returns a job id at once. One job runs at a time in the background; `GET /api/v1/analyses/{id}` shows progress, `POST /api/v1/analyses/{id}/cancel` stops it, and when it succeeds the incidents are listed at `GET /api/v1/incidents?run_id={id}` and the annotated video is at `/api/v1/analyses/{id}/video`. The uploaded source video is deleted when the job ends (`VG_KEEP_UPLOADS=true` keeps it). Optional form fields: `camera_id`, `stride`, `max_seconds`, `open_after_seconds`, `close_after_seconds`, `memory_seconds`, `work_area` and `zones` (polygons as fractions of the frame). `GET /api/v1/model` shows the weights fingerprint and limits. Without `VG_WEIGHTS` these endpoints answer 503 and the rest of the API works as before.
+Other settings: `VG_PERSON_WEIGHTS` (default `yolo11s.pt`, downloaded on the first run so it needs internet; people come from this general model and helmets and vests from `VG_WEIGHTS`; `off` uses the trained model for people too; see "Finding 5" in `docs/EXPERIMENTS.md`), `VG_IMGSZ` (960), `VG_CONF` (0.35), `VG_DEVICE` (cpu), `VG_SAFETY_CONFIG`, `VG_UPLOAD_ROOT`, `VG_MAX_UPLOAD_MB`, `VG_MAX_VIDEO_SECONDS`.
 
 ## Run the dashboard
 
@@ -74,9 +93,28 @@ npm run dev
 
 Open http://localhost:5173. The list on the left is the review queue; pick an incident to see where it sits on the video timeline, its saved pictures and its history, and to acknowledge it, resolve it or mark it as a false alarm (your name is recorded). **Connection** sets the API address and key. Start the API from the repository root: saved picture paths are relative to where the video run was started.
 
+To see what the model really outputs at a moment of a video (why a person was missed, whether a helmet was ever seen), run `python -m scripts.inspect_video --video clip.mp4 --weights runs/n_core_imgsz960/weights/best.pt --times 3.2 5.5`. It lists every detection down to confidence 0.05 and saves the pictures under `outputs/inspect`.
+
+To measure instead of guess, record a clip once and replay it against hand-labelled violations: `python -m scripts.record_detections clip.mp4`, then `python -m scripts.replay_eval --set open_after_seconds=1,1.5,2,3`. It reports caught, missed, false alarms and duplicates, and says why each miss happened. See `docs/REPLAY_EVALUATION.md`.
+
+The **Analyse** page uploads a video to the API, shows the analysis progress, lets you cancel it, lists the violations it found (each links to the normal review page) and downloads the annotated video. It needs the API started with `VG_WEIGHTS` (see above); without it the page says how to switch analysis on.
+
+## Run everything with Docker
+
+```powershell
+docker compose up --build
+```
+
+Dashboard: http://localhost:8080. API docs: http://localhost:8000/docs. The database and pictures are kept in `./outputs` on your machine. To process a video and see its incidents in the dashboard, run it as before with `--db sqlite:///outputs/visionguard.db`; the API container reads the same folder. The API image does not include PyTorch (the API only serves stored incidents), so it is small. To require login, generate a password hash with `python -m scripts.hash_password` and uncomment `VG_ADMIN_PASSWORD_HASH` and `VG_JWT_SECRET` in `docker-compose.yml`.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push: the Python test suite (Python 3.13, CPU-only PyTorch, versions pinned in `requirements-ci.txt`), the dashboard's type check, tests and build, and a build of both Docker images.
+
 ## Documentation
 
 - [Architecture and engineering plan](docs/ARCHITECTURE.md)
+- [Roadmap: what is done, what is next](docs/ROADMAP.md)
 - [Dataset card](datasets/README.md)
 - [Real-footage protocol](docs/REAL_FOOTAGE_PROTOCOL.md)
 

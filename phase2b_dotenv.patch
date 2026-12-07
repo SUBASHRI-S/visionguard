@@ -1,0 +1,103 @@
+diff --git a/README.md b/README.md
+index eec90b6..2054280 100644
+--- a/README.md
++++ b/README.md
+@@ -63,7 +63,10 @@ Open http://127.0.0.1:8000/docs for the interactive API page. Settings are envir
+ `VG_CORS_ORIGINS` (browser addresses allowed to call the API), and login:
+ `VG_ADMIN_PASSWORD_HASH` + `VG_JWT_SECRET` (optional together; if set, `POST /api/v1/auth/token`
+ with the admin username/password returns a bearer token, and every other `/api` call then needs
+-`Authorization: Bearer <token>`). Generate the hash with `python -m scripts.hash_password`.
++`Authorization: Bearer <token>`). Generate the hash with `python -m scripts.hash_password`. Instead
++of setting these in your shell every time, you can put them in a `.env` file in this folder
++(`VG_ADMIN_PASSWORD_HASH=...` etc., one per line) and the app loads it automatically; a real
++environment variable of the same name always wins over `.env`.
+ 
+ ### Analyse a video through the API
+ 
+diff --git a/backend/core/config.py b/backend/core/config.py
+index 70695c4..de80ecb 100644
+--- a/backend/core/config.py
++++ b/backend/core/config.py
+@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
+ from pathlib import Path
+ from typing import Mapping
+ 
++from dotenv import find_dotenv, load_dotenv
++
+ 
+ class SettingsError(ValueError):
+     """Raised when a setting is missing or unsafe."""
+@@ -97,7 +99,15 @@ class Settings:
+ 
+     @classmethod
+     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
+-        env = os.environ if env is None else env
++        if env is None:
++            # Only for the real process environment, never for a test's explicit dict: load_dotenv
++            # fills in os.environ from a .env file. find_dotenv(usecwd=True) is required -- plain
++            # load_dotenv() searches upward from the *calling source file's own location*
++            # (backend/core/), not from the directory the app is actually run from, and so would
++            # silently miss a .env sitting next to it in the repo root. override=False (the
++            # default) means a real deployment's own environment variables still win over it.
++            load_dotenv(find_dotenv(usecwd=True))
++            env = os.environ
+         kwargs: dict = {}
+         if env.get("VG_DB_URL"):
+             kwargs["db_url"] = env["VG_DB_URL"]
+diff --git a/requirements-backend.txt b/requirements-backend.txt
+index a5df43e..d26ed20 100644
+--- a/requirements-backend.txt
++++ b/requirements-backend.txt
+@@ -3,3 +3,4 @@ fastapi==0.165.0
+ uvicorn==0.54.0
+ httpx2==2.16.2
+ python-multipart==0.0.34
++python-dotenv==1.1.1
+diff --git a/tests/test_api.py b/tests/test_api.py
+index 68a53f2..b8dec19 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -1,4 +1,5 @@
+ import io
++import os
+ from pathlib import Path
+ 
+ import pytest
+@@ -72,6 +73,37 @@ def test_settings_defaults_and_env():
+     assert s.auth_enabled is True
+ 
+ 
++def test_from_env_loads_a_dot_env_file(tmp_path, monkeypatch):
++    """A real deployment keeps its secrets in .env, not in variables the shell already has set, so
++    this has to actually work, not just leave the explicit-dict path (used everywhere else in this
++    test file) alone."""
++    (tmp_path / ".env").write_text("VG_JWT_SECRET=from-dot-env-file-32-characters!\nVG_ADMIN_USERNAME=fromdotenv\n")
++    monkeypatch.chdir(tmp_path)
++    monkeypatch.delenv("VG_JWT_SECRET", raising=False)
++    monkeypatch.delenv("VG_ADMIN_USERNAME", raising=False)
++    monkeypatch.setenv("VG_ADMIN_PASSWORD_HASH", PASSWORD_HASH)  # still needs to come from somewhere
++    try:
++        s = Settings.from_env()  # no explicit dict: reads the real process environment, loading .env first
++        assert s.jwt_secret == "from-dot-env-file-32-characters!"
++        assert s.admin_username == "fromdotenv"
++    finally:
++        # load_dotenv() writes straight into the real os.environ, bypassing monkeypatch entirely, so
++        # it has to be cleaned up with plain os.environ.pop -- NOT monkeypatch.delenv. monkeypatch.delenv
++        # would look clean here but is wrong: for a variable monkeypatch never set itself, delenv still
++        # records monkeypatch's *current* value (the one load_dotenv just injected) as the value to
++        # restore when this fixture tears down after the test returns, which would put it right back.
++        os.environ.pop("VG_JWT_SECRET", None)
++        os.environ.pop("VG_ADMIN_USERNAME", None)
++
++
++def test_from_env_prefers_a_real_environment_variable_over_dot_env(tmp_path, monkeypatch):
++    (tmp_path / ".env").write_text("VG_ADMIN_USERNAME=fromdotenv\n")
++    monkeypatch.chdir(tmp_path)
++    monkeypatch.setenv("VG_ADMIN_USERNAME", "fromtheshell")
++    s = Settings.from_env()
++    assert s.admin_username == "fromtheshell"
++
++
+ @pytest.mark.parametrize("kw", [dict(jwt_secret="short", admin_password_hash=PASSWORD_HASH),
+                                 dict(jwt_secret="s" * 32), dict(admin_password_hash=PASSWORD_HASH),
+                                 dict(jwt_expires_minutes=0, jwt_secret="s" * 32, admin_password_hash=PASSWORD_HASH),

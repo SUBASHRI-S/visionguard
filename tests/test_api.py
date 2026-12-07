@@ -1,16 +1,20 @@
 import io
+import os
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.core.auth import hash_password
 from backend.core.config import Settings, SettingsError
 from backend.main import create_app
 from incidents.store import IncidentStore
 from incidents.temporal import Transition
 from safety.events import Event
 
-KEY = "k" * 20
+PASSWORD = "correct horse battery staple"
+PASSWORD_HASH = hash_password(PASSWORD)
+JWT_SECRET = "s" * 32
 
 
 def event(rule="no_helmet", camera="cam", track=1, ts=1.0):
@@ -61,13 +65,49 @@ def seed(client, evidence_root=None):
 
 def test_settings_defaults_and_env():
     s = Settings.from_env({})
-    assert s.db_url.startswith("sqlite") and s.api_key is None
-    s = Settings.from_env({"VG_DB_URL": "sqlite:///x.db", "VG_EVIDENCE_ROOT": "ev", "VG_API_KEY": "z" * 16,
+    assert s.db_url.startswith("sqlite") and s.auth_enabled is False
+    s = Settings.from_env({"VG_DB_URL": "sqlite:///x.db", "VG_EVIDENCE_ROOT": "ev",
+                           "VG_ADMIN_PASSWORD_HASH": PASSWORD_HASH, "VG_JWT_SECRET": "z" * 32,
                            "VG_CORS_ORIGINS": "http://a.example, https://b.example"})
     assert s.evidence_root == Path("ev") and s.cors_origins == ("http://a.example", "https://b.example")
+    assert s.auth_enabled is True
 
 
-@pytest.mark.parametrize("kw", [dict(api_key="short"), dict(db_url="  "), dict(cors_origins=("*",)),
+def test_from_env_loads_a_dot_env_file(tmp_path, monkeypatch):
+    """A real deployment keeps its secrets in .env, not in variables the shell already has set, so
+    this has to actually work, not just leave the explicit-dict path (used everywhere else in this
+    test file) alone."""
+    (tmp_path / ".env").write_text("VG_JWT_SECRET=from-dot-env-file-32-characters!\nVG_ADMIN_USERNAME=fromdotenv\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("VG_JWT_SECRET", raising=False)
+    monkeypatch.delenv("VG_ADMIN_USERNAME", raising=False)
+    monkeypatch.setenv("VG_ADMIN_PASSWORD_HASH", PASSWORD_HASH)  # still needs to come from somewhere
+    try:
+        s = Settings.from_env()  # no explicit dict: reads the real process environment, loading .env first
+        assert s.jwt_secret == "from-dot-env-file-32-characters!"
+        assert s.admin_username == "fromdotenv"
+    finally:
+        # load_dotenv() writes straight into the real os.environ, bypassing monkeypatch entirely, so
+        # it has to be cleaned up with plain os.environ.pop -- NOT monkeypatch.delenv. monkeypatch.delenv
+        # would look clean here but is wrong: for a variable monkeypatch never set itself, delenv still
+        # records monkeypatch's *current* value (the one load_dotenv just injected) as the value to
+        # restore when this fixture tears down after the test returns, which would put it right back.
+        os.environ.pop("VG_JWT_SECRET", None)
+        os.environ.pop("VG_ADMIN_USERNAME", None)
+
+
+def test_from_env_prefers_a_real_environment_variable_over_dot_env(tmp_path, monkeypatch):
+    (tmp_path / ".env").write_text("VG_ADMIN_USERNAME=fromdotenv\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VG_ADMIN_USERNAME", "fromtheshell")
+    s = Settings.from_env()
+    assert s.admin_username == "fromtheshell"
+
+
+@pytest.mark.parametrize("kw", [dict(jwt_secret="short", admin_password_hash=PASSWORD_HASH),
+                                dict(jwt_secret="s" * 32), dict(admin_password_hash=PASSWORD_HASH),
+                                dict(jwt_expires_minutes=0, jwt_secret="s" * 32, admin_password_hash=PASSWORD_HASH),
+                                dict(admin_username="  "), dict(db_url="  "), dict(cors_origins=("*",)),
                                 dict(cors_origins=("localhost:5173",))])
 def test_unsafe_settings_rejected(kw):
     with pytest.raises(SettingsError):
@@ -218,31 +258,69 @@ def test_stats(client):
     assert client.get("/api/v1/stats?days=0").status_code == 422
 
 
-# ---------------------------------------------------------------- api key
+# ---------------------------------------------------------------- login and the bearer token
 
 @pytest.fixture
 def secured(tmp_path, evidence_root):
-    s = Settings(db_url=f"sqlite:///{tmp_path / 's.db'}", evidence_root=evidence_root, api_key=KEY)
+    s = Settings(db_url=f"sqlite:///{tmp_path / 's.db'}", evidence_root=evidence_root,
+                admin_password_hash=PASSWORD_HASH, jwt_secret=JWT_SECRET)
     with TestClient(create_app(s)) as c:
         yield c
 
 
-def test_api_requires_the_key_when_one_is_set(secured):
+def login(client, password=PASSWORD, username="admin"):
+    return client.post("/api/v1/auth/token", json={"username": username, "password": password})
+
+
+def bearer(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_login_with_the_right_password_issues_a_token(secured):
+    r = login(secured)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["token_type"] == "bearer" and body["expires_in"] == 30 * 60
+    assert len(body["access_token"].split(".")) == 3
+
+
+def test_login_with_the_wrong_password_is_rejected(secured):
+    assert login(secured, password="wrong").status_code == 401
+    assert login(secured, username="nope").status_code == 401
+
+
+def test_login_is_not_available_when_auth_is_not_configured(client):
+    assert login(client).status_code == 503
+
+
+def test_the_token_from_login_works_on_a_protected_endpoint(secured):
+    token = login(secured).json()["access_token"]
+    assert secured.get("/api/v1/incidents", headers=bearer(token)).status_code == 200
+
+
+def test_api_requires_a_token_when_auth_is_enabled(secured):
     assert secured.get("/api/v1/incidents").status_code == 401
-    assert secured.get("/api/v1/incidents", headers={"X-API-Key": "wrong" * 5}).status_code == 401
-    assert secured.get("/api/v1/incidents", headers={"X-API-Key": KEY}).status_code == 200
+    assert secured.get("/api/v1/incidents", headers={"Authorization": "Bearer not-a-real-token"}).status_code == 401
+    assert secured.get("/api/v1/incidents", headers={"Authorization": "garbage"}).status_code == 401
     assert secured.get("/api/v1/stats").status_code == 401
     assert secured.patch("/api/v1/incidents/1", json={"status": "resolved", "actor": "a"}).status_code == 401
     assert secured.get("/api/v1/incidents/1/evidence/opened").status_code == 401
+
+
+def test_a_token_signed_with_the_wrong_secret_is_rejected(secured):
+    from backend.core.auth import encode_jwt
+
+    forged = encode_jwt({"sub": "admin"}, secret="wrong" * 7, expires_in_seconds=60)
+    assert secured.get("/api/v1/incidents", headers=bearer(forged)).status_code == 401
 
 
 def test_health_stays_open_so_monitors_can_reach_it(secured):
     assert secured.get("/health").status_code == 200
 
 
-def test_error_for_wrong_key_does_not_echo_the_key(secured):
-    r = secured.get("/api/v1/incidents", headers={"X-API-Key": "nope" * 6})
-    assert "nope" not in r.text and KEY not in r.text
+def test_error_for_a_bad_token_does_not_echo_the_password_or_secret(secured):
+    r = secured.get("/api/v1/incidents", headers={"Authorization": "Bearer nope"})
+    assert PASSWORD not in r.text and JWT_SECRET not in r.text
 
 
 # ---------------------------------------------------------------- cors

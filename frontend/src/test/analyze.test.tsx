@@ -1,4 +1,4 @@
-﻿import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
@@ -101,7 +101,7 @@ describe("upload client", () => {
     const xhr = FakeXHR.last;
     expect(xhr.method).toBe("POST");
     expect(xhr.url).toBe("http://api.test/api/v1/analyses");
-    expect(xhr.headers["X-API-Key"]).toBe("k");
+    expect(xhr.headers["Authorization"]).toBe("Bearer k");
     expect((xhr.body!.get("file") as File).name).toBe("site.mp4");
     expect(Object.fromEntries([...xhr.body!.entries()].filter(([k]) => k !== "file"))).toEqual({
       camera_id: "gate", stride: "2", open_after_seconds: "3", close_after_seconds: "2", memory_seconds: "5",
@@ -114,7 +114,7 @@ describe("upload client", () => {
   });
   it("omits the key header when none is set", () => {
     void uploadAnalysis({ ...settings, apiKey: "" }, video(), options, () => {}).catch(() => {});
-    expect(FakeXHR.last.headers).not.toHaveProperty("X-API-Key");
+    expect(FakeXHR.last.headers).not.toHaveProperty("Authorization");
   });
   it.each([
     [413, "too_large", "That video is too big."],
@@ -275,7 +275,7 @@ describe("JobCard", () => {
     await waitFor(() => expect(click).toHaveBeenCalled());
     const [target, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(target).toBe("http://api.test/api/v1/analyses/aaaaaaaaaaaa/video");
-    expect(init.headers).toMatchObject({ "X-API-Key": "k" });
+    expect(init.headers).toMatchObject({ "Authorization": "Bearer k" });
     click.mockRestore();
   });
   it("shows a failure reason and a note about kept violations after a cancel", () => {

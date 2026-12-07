@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   AnalysisJob,
   AnalysisOptions,
   AnalysisPage,
@@ -57,7 +57,7 @@ export function saveSettings(settings: ApiSettings): void {
 
 function headers(settings: ApiSettings, json = false): HeadersInit {
   const h: Record<string, string> = {};
-  if (settings.apiKey) h["X-API-Key"] = settings.apiKey;
+  if (settings.apiKey) h["Authorization"] = `Bearer ${settings.apiKey}`;
   if (json) h["Content-Type"] = "application/json";
   return h;
 }
@@ -114,7 +114,7 @@ export function uploadAnalysis(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url(settings, "/api/v1/analyses"));
-    if (settings.apiKey) xhr.setRequestHeader("X-API-Key", settings.apiKey);
+    if (settings.apiKey) xhr.setRequestHeader("Authorization", `Bearer ${settings.apiKey}`);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
     };
@@ -189,7 +189,7 @@ export const api = {
     if (!response.ok) throw new ApiError(response.status === 401 ? "unauthorized" : "not_found", "Video not available.", response.status);
     return response.blob();
   },
-  /** Pictures need the API key too, and an <img> tag cannot send headers, so fetch them as data. */
+  /** Pictures need the token too, and an <img> tag cannot send headers, so fetch them as data. */
   async evidenceBlob(settings: ApiSettings, evidenceUrl: string): Promise<Blob> {
     let response: Response;
     try {

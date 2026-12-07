@@ -82,7 +82,7 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
     app.state.jobs = jobs
     app.state.worker = worker
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH", "POST"],
-                       allow_headers=["X-API-Key", "Content-Type"])
+                       allow_headers=["Authorization", "Content-Type"])
     app.include_router(public)
     app.include_router(api)
     return app

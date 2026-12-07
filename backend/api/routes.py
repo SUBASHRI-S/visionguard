@@ -7,11 +7,13 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 from backend import __version__
 from backend.api.analyses import router as analyses_router
 from backend.api.schemas import (Health, IncidentDetail, IncidentPage, Status, StatusUpdate, detail_from,
                                  summary_from)
+from backend.core.auth import AuthError, decode_jwt, encode_jwt, verify_password
 from backend.core.config import Settings
 from incidents.store import IncidentNotFound, IncidentStore, InvalidStatusChange
 
@@ -26,18 +28,51 @@ def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
 
-def require_api_key(request: Request, x_api_key: Annotated[str | None, Header()] = None) -> None:
-    expected = request.app.state.settings.api_key
-    if expected is None:
+def require_auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+    settings: Settings = request.app.state.settings
+    if not settings.auth_enabled:
         return
-    # constant-time comparison so the key cannot be guessed from response timing
-    if x_api_key is None or not hmac.compare_digest(x_api_key.encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="missing or wrong API key")
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="missing bearer token")
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        decode_jwt(token, secret=settings.jwt_secret)  # type: ignore[arg-type]
+    except AuthError:
+        raise HTTPException(status_code=401, detail="missing or invalid bearer token") from None
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+
+@auth_router.post("/token", response_model=TokenResponse)
+def login(body: LoginRequest, settings: Annotated[Settings, Depends(get_settings)]) -> TokenResponse:
+    if not settings.auth_enabled:
+        raise HTTPException(status_code=503, detail="login is not configured on this server")
+    valid_username = hmac.compare_digest(body.username.encode(), settings.admin_username.encode())
+    valid_password = verify_password(body.password, settings.admin_password_hash)  # type: ignore[arg-type]
+    if not (valid_username and valid_password):
+        raise HTTPException(status_code=401, detail="wrong username or password")
+    expires_in = settings.jwt_expires_minutes * 60
+    token = encode_jwt({"sub": settings.admin_username}, secret=settings.jwt_secret,  # type: ignore[arg-type]
+                       expires_in_seconds=expires_in)
+    return TokenResponse(access_token=token, expires_in=expires_in)
 
 
 public = APIRouter()
-api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_api_key)])
-api.include_router(analyses_router)  # same prefix and the same API-key check as every other endpoint
+public.include_router(auth_router)  # logging in must not itself require a token
+api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_auth)])
+api.include_router(analyses_router)  # same prefix and the same auth check as every other endpoint
 
 
 def _utc(value: datetime | None) -> datetime | None:

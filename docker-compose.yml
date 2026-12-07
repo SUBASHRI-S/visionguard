@@ -12,7 +12,8 @@ services:
       VG_DB_URL: sqlite:////app/outputs/visionguard.db
       VG_EVIDENCE_ROOT: /app/outputs
       VG_CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
-      # VG_API_KEY: choose-a-key-of-16-or-more-characters   (then enter it under Connection in the dashboard)
+      # VG_ADMIN_PASSWORD_HASH: output-of-python--m-scripts.hash_password
+      # VG_JWT_SECRET: choose-32-or-more-random-characters
     volumes:
       - ./outputs:/app/outputs
     restart: unless-stopped

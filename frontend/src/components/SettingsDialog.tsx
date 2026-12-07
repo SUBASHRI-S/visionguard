@@ -30,7 +30,7 @@ export function SettingsDialog({ settings, onSave, onClose }: Props) {
           <input id="base-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
         </div>
         <div className="field">
-          <label htmlFor="api-key">API key</label>
+          <label htmlFor="api-key">Login token</label>
           <input id="api-key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" />
           <p className="hint">Only needed if the API was started with VG_API_KEY. It is kept in this browser only.</p>
         </div>
