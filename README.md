@@ -66,7 +66,10 @@ with the admin username/password returns a bearer token, and every other `/api` 
 `Authorization: Bearer <token>`). Generate the hash with `python -m scripts.hash_password`. Instead
 of setting these in your shell every time, you can put them in a `.env` file in this folder
 (`VG_ADMIN_PASSWORD_HASH=...` etc., one per line) and the app loads it automatically; a real
-environment variable of the same name always wins over `.env`.
+environment variable of the same name always wins over `.env`. Login attempts are rate-limited per
+caller IP (`VG_LOGIN_RATE_LIMIT`, default 5 per `VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS`, default 60) so
+the password hash can't just be brute-forced over the network; a caller over the limit gets `429`
+with a `Retry-After` header.
 
 ### Analyse a video through the API
 

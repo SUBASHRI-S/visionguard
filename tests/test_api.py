@@ -66,11 +66,21 @@ def seed(client, evidence_root=None):
 def test_settings_defaults_and_env():
     s = Settings.from_env({})
     assert s.db_url.startswith("sqlite") and s.auth_enabled is False
+    assert s.login_rate_limit == 5 and s.login_rate_limit_window_seconds == 60.0
     s = Settings.from_env({"VG_DB_URL": "sqlite:///x.db", "VG_EVIDENCE_ROOT": "ev",
                            "VG_ADMIN_PASSWORD_HASH": PASSWORD_HASH, "VG_JWT_SECRET": "z" * 32,
-                           "VG_CORS_ORIGINS": "http://a.example, https://b.example"})
+                           "VG_CORS_ORIGINS": "http://a.example, https://b.example",
+                           "VG_LOGIN_RATE_LIMIT": "3", "VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS": "30"})
     assert s.evidence_root == Path("ev") and s.cors_origins == ("http://a.example", "https://b.example")
     assert s.auth_enabled is True
+    assert s.login_rate_limit == 3 and s.login_rate_limit_window_seconds == 30.0
+
+
+def test_login_rate_limit_env_vars_must_be_valid_numbers():
+    with pytest.raises(SettingsError, match="VG_LOGIN_RATE_LIMIT must be a whole number"):
+        Settings.from_env({"VG_LOGIN_RATE_LIMIT": "soon"})
+    with pytest.raises(SettingsError, match="VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS must be a number"):
+        Settings.from_env({"VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS": "a bit"})
 
 
 def test_from_env_loads_a_dot_env_file(tmp_path, monkeypatch):
@@ -108,7 +118,8 @@ def test_from_env_prefers_a_real_environment_variable_over_dot_env(tmp_path, mon
                                 dict(jwt_secret="s" * 32), dict(admin_password_hash=PASSWORD_HASH),
                                 dict(jwt_expires_minutes=0, jwt_secret="s" * 32, admin_password_hash=PASSWORD_HASH),
                                 dict(admin_username="  "), dict(db_url="  "), dict(cors_origins=("*",)),
-                                dict(cors_origins=("localhost:5173",))])
+                                dict(cors_origins=("localhost:5173",)), dict(login_rate_limit=0),
+                                dict(login_rate_limit_window_seconds=0), dict(login_rate_limit_window_seconds=-1)])
 def test_unsafe_settings_rejected(kw):
     with pytest.raises(SettingsError):
         Settings(**kw)
@@ -321,6 +332,52 @@ def test_health_stays_open_so_monitors_can_reach_it(secured):
 def test_error_for_a_bad_token_does_not_echo_the_password_or_secret(secured):
     r = secured.get("/api/v1/incidents", headers={"Authorization": "Bearer nope"})
     assert PASSWORD not in r.text and JWT_SECRET not in r.text
+
+
+# ---------------------------------------------------------------- login rate limiting
+
+@pytest.fixture
+def rate_limited(tmp_path, evidence_root):
+    """Only 2 login attempts per minute -- low enough to hit the limit in a couple of calls."""
+    s = Settings(db_url=f"sqlite:///{tmp_path / 'r.db'}", evidence_root=evidence_root,
+                admin_password_hash=PASSWORD_HASH, jwt_secret=JWT_SECRET,
+                login_rate_limit=2, login_rate_limit_window_seconds=60)
+    with TestClient(create_app(s)) as c:
+        yield c
+
+
+def test_login_is_blocked_after_too_many_attempts(rate_limited):
+    assert login(rate_limited, password="wrong").status_code == 401
+    assert login(rate_limited, password="wrong").status_code == 401
+    r = login(rate_limited, password="wrong")
+    assert r.status_code == 429
+    assert "Retry-After" in r.headers
+    assert int(r.headers["Retry-After"]) > 0
+
+
+def test_a_blocked_caller_is_rejected_even_with_the_right_password(rate_limited):
+    """The limit is checked before the password, on purpose: a brute-force attempt shouldn't get
+    to keep trying passwords just because it eventually typed the real one."""
+    login(rate_limited, password="wrong")
+    login(rate_limited, password="wrong")
+    assert login(rate_limited, password=PASSWORD).status_code == 429
+
+
+def test_a_successful_login_resets_the_rate_limit(rate_limited):
+    login(rate_limited, password="wrong")  # 1 of 2 used
+    assert login(rate_limited, password=PASSWORD).status_code == 200  # 2 of 2 used, but succeeds
+    # if the limit had not reset, this next attempt would be the 3rd and get a 429
+    assert login(rate_limited, password="wrong").status_code == 401
+
+
+def test_rate_limit_is_independent_per_app_instance(rate_limited, secured):
+    """Regression check for the exact bug class found in the .env work this week: state that
+    leaks across app instances (or test runs) rather than living fresh on each one."""
+    login(rate_limited, password="wrong")
+    login(rate_limited, password="wrong")
+    assert login(rate_limited, password="wrong").status_code == 429
+    # `secured` is a separate app (default login_rate_limit=5) and must not be affected at all
+    assert login(secured, password="wrong").status_code == 401
 
 
 # ---------------------------------------------------------------- cors

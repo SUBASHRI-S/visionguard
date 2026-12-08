@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend import __version__
 from backend.api.routes import api, public
 from backend.core.config import Settings, SettingsError
+from backend.core.ratelimit import RateLimiter
 from incidents.store import IncidentStore
 from jobs.store import JobStore
 
@@ -81,6 +82,10 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
     app.state.store = store
     app.state.jobs = jobs
     app.state.worker = worker
+    # A fresh limiter per app/process -- never a module-level instance -- so one test's (or one
+    # worker's) login attempts can't throttle another's, the same isolation mistake already fixed
+    # once this week for python-dotenv and os.environ.
+    app.state.login_limiter = RateLimiter(settings.login_rate_limit, settings.login_rate_limit_window_seconds)
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH", "POST"],
                        allow_headers=["Authorization", "Content-Type"])
     app.include_router(public)

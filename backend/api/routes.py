@@ -15,6 +15,7 @@ from backend.api.schemas import (Health, IncidentDetail, IncidentPage, Status, S
                                  summary_from)
 from backend.core.auth import AuthError, decode_jwt, encode_jwt, verify_password
 from backend.core.config import Settings
+from backend.core.ratelimit import RateLimiter
 from incidents.store import IncidentNotFound, IncidentStore, InvalidStatusChange
 
 EVIDENCE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
@@ -26,6 +27,16 @@ def get_store(request: Request) -> IncidentStore:
 
 def get_settings(request: Request) -> Settings:
     return request.app.state.settings
+
+
+def get_login_limiter(request: Request) -> RateLimiter:
+    return request.app.state.login_limiter
+
+
+def _client_key(request: Request) -> str:
+    # request.client can be None for some test clients / ASGI transports; a single shared bucket
+    # in that case is still better than crashing, and real deployments behind uvicorn always have it.
+    return request.client.host if request.client is not None else "unknown"
 
 
 def require_auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
@@ -56,13 +67,23 @@ auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 
 @auth_router.post("/token", response_model=TokenResponse)
-def login(body: LoginRequest, settings: Annotated[Settings, Depends(get_settings)]) -> TokenResponse:
+def login(body: LoginRequest, request: Request, settings: Annotated[Settings, Depends(get_settings)],
+          limiter: Annotated[RateLimiter, Depends(get_login_limiter)]) -> TokenResponse:
     if not settings.auth_enabled:
         raise HTTPException(status_code=503, detail="login is not configured on this server")
+    key = _client_key(request)
+    retry_after = limiter.check(key)
+    if retry_after is not None:
+        # Checked (and rejected) before touching the password at all: a request that doesn't even
+        # get to try a password can't be used to narrow down anything about it, and it costs the
+        # server nothing beyond a dict lookup.
+        raise HTTPException(status_code=429, detail="too many login attempts, try again later",
+                            headers={"Retry-After": str(int(retry_after) + 1)})
     valid_username = hmac.compare_digest(body.username.encode(), settings.admin_username.encode())
     valid_password = verify_password(body.password, settings.admin_password_hash)  # type: ignore[arg-type]
     if not (valid_username and valid_password):
         raise HTTPException(status_code=401, detail="wrong username or password")
+    limiter.reset(key)  # a correct password shouldn't cost a legitimate user their remaining tries
     expires_in = settings.jwt_expires_minutes * 60
     token = encode_jwt({"sub": settings.admin_username}, secret=settings.jwt_secret,  # type: ignore[arg-type]
                        expires_in_seconds=expires_in)

@@ -71,6 +71,29 @@ test split, and only the replay gate on real video told them apart.
   `tests/test_pipeline_detector.py` covering the real detector's pure logic (`results_to_detections`, `is_person_model_ref`),
   which had no direct unit tests before.
 
+## Done this week (2026-12-07)
+
+- **Settings can load from a `.env` file, and actually do.** `backend/core/config.py` now calls
+  `python-dotenv` so secrets (the JWT secret, the admin password hash) don't have to be set by hand
+  in every shell. Caught and fixed one real bug before it shipped: plain `load_dotenv()` searches
+  upward from `backend/core/`'s own location on disk, not from the directory the app is actually run
+  from, so it would have silently missed a `.env` sitting in the repo root — fixed by searching from
+  the current working directory instead (`find_dotenv(usecwd=True)`). A real environment variable of
+  the same name still always wins over `.env`. 2 new tests in `tests/test_api.py`; one of them
+  exposed a second, unrelated bug in the test suite itself (`load_dotenv` writes straight into the
+  real process environment, which `pytest`'s `monkeypatch` doesn't know how to undo, so a value could
+  leak from one test into the next) — fixed in the test, not the app, since the app's behaviour was
+  correct.
+- **Login attempts are rate-limited.** `backend/core/ratelimit.py` is a small in-memory fixed-window
+  limiter; `POST /api/v1/auth/token` now allows `VG_LOGIN_RATE_LIMIT` attempts (default 5) per
+  `VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` (default 60) per caller IP, checked *before* the password is
+  even looked at, and returns `429` with a `Retry-After` header once hit. A correct login resets the
+  counter so a legitimate user who mistyped their password isn't then locked out on the next, correct
+  attempt. 8 new behavioural tests in `tests/test_api.py` plus 9 unit tests of the limiter itself in
+  `tests/test_ratelimit.py`. **Still open (by design, see "Not done yet" below):** it is in-memory and
+  per-process, so it does not share state across multiple API replicas, and it only covers the login
+  endpoint, not every API route.
+
 ## Not done yet, in the order I would do it
 
 1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
@@ -82,9 +105,10 @@ test split, and only the replay gate on real video told them apart.
    stated machine.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
-6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login (see
-   "Done this week" below). Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates
-   (WebSocket), rate limiting, PostgreSQL with Alembic migrations, analysis support in the Docker images.
+6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
+   rate limiting, loading settings from `.env` (see "Done this week" below). Still to do: image detection endpoint,
+   cameras / zones / rules endpoints, live updates (WebSocket), PostgreSQL with Alembic migrations, analysis support
+   in the Docker images, a rate-limit store shared across replicas if this is ever run as more than one process.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
    a login screen.
@@ -101,5 +125,8 @@ test split, and only the replay gate on real video told them apart.
 - Small, distant safety vests are not reliably detected (Finding 6); this is an open, documented limitation.
 - Equipment memory can delay a real removal being reported by up to 5 s.
 - CPU only; inference takes roughly 70 to 100 ms per frame on the development laptop (not a benchmark).
-- The reviewer name is typed by the person; there is no login yet.
+- The reviewer name is still typed by the person on the review screen; admin login protects the API, but there is no
+  per-reviewer account yet.
+- The login rate limiter is in-memory and per-process; it would not catch a brute-force attempt spread across more
+  than one API replica, since each process has no idea what the others have seen.
 - A short violation (under about 3 s) can be missed by design, pending item 1 above.

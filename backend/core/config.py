@@ -11,6 +11,8 @@ VG_ADMIN_USERNAME    the one admin account's username (default: admin)
 VG_ADMIN_PASSWORD_HASH  output of `python -m scripts.hash_password`; required together with VG_JWT_SECRET
 VG_JWT_SECRET        signs issued tokens; required together with VG_ADMIN_PASSWORD_HASH (min. 32 characters)
 VG_JWT_EXPIRES_MINUTES  how long an issued token is valid for (default: 30)
+VG_LOGIN_RATE_LIMIT     failed-or-not login attempts allowed per IP per window (default: 5)
+VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS  the window that limit applies over (default: 60)
 
 Video analysis (upload a video, get incidents) is switched on only when VG_WEIGHTS is set:
 VG_WEIGHTS           path to the detector weights (best.pt). Unset = the API only serves stored incidents
@@ -45,6 +47,8 @@ class Settings:
     admin_password_hash: str | None = None
     jwt_secret: str | None = None
     jwt_expires_minutes: int = 30
+    login_rate_limit: int = 5
+    login_rate_limit_window_seconds: float = 60.0
     cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
     weights: Path | None = None
     person_weights: str | None = "yolo11s.pt"  # general person model: a file or an official name; None = trained model only
@@ -77,6 +81,10 @@ class Settings:
             raise SettingsError("VG_JWT_SECRET must be at least 32 characters (or leave it unset to disable login)")
         if not 1 <= self.jwt_expires_minutes <= 1440:
             raise SettingsError("VG_JWT_EXPIRES_MINUTES must be between 1 and 1440")
+        if self.login_rate_limit < 1:
+            raise SettingsError("VG_LOGIN_RATE_LIMIT must be at least 1")
+        if self.login_rate_limit_window_seconds <= 0:
+            raise SettingsError("VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS must be greater than 0")
         for origin in self.cors_origins:
             if origin == "*" or not origin.startswith(("http://", "https://")):
                 raise SettingsError(f"CORS origin {origin!r} must be a full http(s) address; '*' is not allowed")
@@ -124,6 +132,18 @@ class Settings:
                 kwargs["jwt_expires_minutes"] = int(env["VG_JWT_EXPIRES_MINUTES"])
             except ValueError:
                 raise SettingsError(f"VG_JWT_EXPIRES_MINUTES must be a whole number, got {env['VG_JWT_EXPIRES_MINUTES']!r}") from None
+        if env.get("VG_LOGIN_RATE_LIMIT"):
+            try:
+                kwargs["login_rate_limit"] = int(env["VG_LOGIN_RATE_LIMIT"])
+            except ValueError:
+                raise SettingsError(f"VG_LOGIN_RATE_LIMIT must be a whole number, got {env['VG_LOGIN_RATE_LIMIT']!r}") from None
+        if env.get("VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS"):
+            try:
+                kwargs["login_rate_limit_window_seconds"] = float(env["VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS"])
+            except ValueError:
+                raise SettingsError(
+                    "VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS must be a number, "
+                    f"got {env['VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS']!r}") from None
         if env.get("VG_CORS_ORIGINS"):
             kwargs["cors_origins"] = tuple(o.strip() for o in env["VG_CORS_ORIGINS"].split(",") if o.strip())
         text = {"VG_WEIGHTS": ("weights", Path), "VG_SAFETY_CONFIG": ("safety_config", Path),

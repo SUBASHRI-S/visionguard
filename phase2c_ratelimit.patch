@@ -1,0 +1,449 @@
+diff --git a/README.md b/README.md
+index 2054280..1076c7a 100644
+--- a/README.md
++++ b/README.md
+@@ -66,7 +66,10 @@ with the admin username/password returns a bearer token, and every other `/api`
+ `Authorization: Bearer <token>`). Generate the hash with `python -m scripts.hash_password`. Instead
+ of setting these in your shell every time, you can put them in a `.env` file in this folder
+ (`VG_ADMIN_PASSWORD_HASH=...` etc., one per line) and the app loads it automatically; a real
+-environment variable of the same name always wins over `.env`.
++environment variable of the same name always wins over `.env`. Login attempts are rate-limited per
++caller IP (`VG_LOGIN_RATE_LIMIT`, default 5 per `VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS`, default 60) so
++the password hash can't just be brute-forced over the network; a caller over the limit gets `429`
++with a `Retry-After` header.
+ 
+ ### Analyse a video through the API
+ 
+diff --git a/backend/api/routes.py b/backend/api/routes.py
+index c8654be..9214110 100644
+--- a/backend/api/routes.py
++++ b/backend/api/routes.py
+@@ -15,6 +15,7 @@ from backend.api.schemas import (Health, IncidentDetail, IncidentPage, Status, S
+                                  summary_from)
+ from backend.core.auth import AuthError, decode_jwt, encode_jwt, verify_password
+ from backend.core.config import Settings
++from backend.core.ratelimit import RateLimiter
+ from incidents.store import IncidentNotFound, IncidentStore, InvalidStatusChange
+ 
+ EVIDENCE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+@@ -28,6 +29,16 @@ def get_settings(request: Request) -> Settings:
+     return request.app.state.settings
+ 
+ 
++def get_login_limiter(request: Request) -> RateLimiter:
++    return request.app.state.login_limiter
++
++
++def _client_key(request: Request) -> str:
++    # request.client can be None for some test clients / ASGI transports; a single shared bucket
++    # in that case is still better than crashing, and real deployments behind uvicorn always have it.
++    return request.client.host if request.client is not None else "unknown"
++
++
+ def require_auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
+     settings: Settings = request.app.state.settings
+     if not settings.auth_enabled:
+@@ -56,13 +67,23 @@ auth_router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+ 
+ 
+ @auth_router.post("/token", response_model=TokenResponse)
+-def login(body: LoginRequest, settings: Annotated[Settings, Depends(get_settings)]) -> TokenResponse:
++def login(body: LoginRequest, request: Request, settings: Annotated[Settings, Depends(get_settings)],
++          limiter: Annotated[RateLimiter, Depends(get_login_limiter)]) -> TokenResponse:
+     if not settings.auth_enabled:
+         raise HTTPException(status_code=503, detail="login is not configured on this server")
++    key = _client_key(request)
++    retry_after = limiter.check(key)
++    if retry_after is not None:
++        # Checked (and rejected) before touching the password at all: a request that doesn't even
++        # get to try a password can't be used to narrow down anything about it, and it costs the
++        # server nothing beyond a dict lookup.
++        raise HTTPException(status_code=429, detail="too many login attempts, try again later",
++                            headers={"Retry-After": str(int(retry_after) + 1)})
+     valid_username = hmac.compare_digest(body.username.encode(), settings.admin_username.encode())
+     valid_password = verify_password(body.password, settings.admin_password_hash)  # type: ignore[arg-type]
+     if not (valid_username and valid_password):
+         raise HTTPException(status_code=401, detail="wrong username or password")
++    limiter.reset(key)  # a correct password shouldn't cost a legitimate user their remaining tries
+     expires_in = settings.jwt_expires_minutes * 60
+     token = encode_jwt({"sub": settings.admin_username}, secret=settings.jwt_secret,  # type: ignore[arg-type]
+                        expires_in_seconds=expires_in)
+diff --git a/backend/core/config.py b/backend/core/config.py
+index de80ecb..66725bb 100644
+--- a/backend/core/config.py
++++ b/backend/core/config.py
+@@ -11,6 +11,8 @@ VG_ADMIN_USERNAME    the one admin account's username (default: admin)
+ VG_ADMIN_PASSWORD_HASH  output of `python -m scripts.hash_password`; required together with VG_JWT_SECRET
+ VG_JWT_SECRET        signs issued tokens; required together with VG_ADMIN_PASSWORD_HASH (min. 32 characters)
+ VG_JWT_EXPIRES_MINUTES  how long an issued token is valid for (default: 30)
++VG_LOGIN_RATE_LIMIT     failed-or-not login attempts allowed per IP per window (default: 5)
++VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS  the window that limit applies over (default: 60)
+ 
+ Video analysis (upload a video, get incidents) is switched on only when VG_WEIGHTS is set:
+ VG_WEIGHTS           path to the detector weights (best.pt). Unset = the API only serves stored incidents
+@@ -45,6 +47,8 @@ class Settings:
+     admin_password_hash: str | None = None
+     jwt_secret: str | None = None
+     jwt_expires_minutes: int = 30
++    login_rate_limit: int = 5
++    login_rate_limit_window_seconds: float = 60.0
+     cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
+     weights: Path | None = None
+     person_weights: str | None = "yolo11s.pt"  # general person model: a file or an official name; None = trained model only
+@@ -77,6 +81,10 @@ class Settings:
+             raise SettingsError("VG_JWT_SECRET must be at least 32 characters (or leave it unset to disable login)")
+         if not 1 <= self.jwt_expires_minutes <= 1440:
+             raise SettingsError("VG_JWT_EXPIRES_MINUTES must be between 1 and 1440")
++        if self.login_rate_limit < 1:
++            raise SettingsError("VG_LOGIN_RATE_LIMIT must be at least 1")
++        if self.login_rate_limit_window_seconds <= 0:
++            raise SettingsError("VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS must be greater than 0")
+         for origin in self.cors_origins:
+             if origin == "*" or not origin.startswith(("http://", "https://")):
+                 raise SettingsError(f"CORS origin {origin!r} must be a full http(s) address; '*' is not allowed")
+@@ -124,6 +132,18 @@ class Settings:
+                 kwargs["jwt_expires_minutes"] = int(env["VG_JWT_EXPIRES_MINUTES"])
+             except ValueError:
+                 raise SettingsError(f"VG_JWT_EXPIRES_MINUTES must be a whole number, got {env['VG_JWT_EXPIRES_MINUTES']!r}") from None
++        if env.get("VG_LOGIN_RATE_LIMIT"):
++            try:
++                kwargs["login_rate_limit"] = int(env["VG_LOGIN_RATE_LIMIT"])
++            except ValueError:
++                raise SettingsError(f"VG_LOGIN_RATE_LIMIT must be a whole number, got {env['VG_LOGIN_RATE_LIMIT']!r}") from None
++        if env.get("VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS"):
++            try:
++                kwargs["login_rate_limit_window_seconds"] = float(env["VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS"])
++            except ValueError:
++                raise SettingsError(
++                    "VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS must be a number, "
++                    f"got {env['VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS']!r}") from None
+         if env.get("VG_CORS_ORIGINS"):
+             kwargs["cors_origins"] = tuple(o.strip() for o in env["VG_CORS_ORIGINS"].split(",") if o.strip())
+         text = {"VG_WEIGHTS": ("weights", Path), "VG_SAFETY_CONFIG": ("safety_config", Path),
+diff --git a/backend/core/ratelimit.py b/backend/core/ratelimit.py
+new file mode 100644
+index 0000000..5e8b86c
+--- /dev/null
++++ b/backend/core/ratelimit.py
+@@ -0,0 +1,71 @@
++"""A small in-memory rate limiter, used to slow down password-guessing against the login endpoint.
++
++Without this, the PBKDF2 password hashing and JWT signing in ``backend/core/auth.py`` guard against
++a stolen database and a forged token, but nothing stops an attacker from simply trying passwords
++over the network as fast as it responds. This is deliberately scoped to the login endpoint only
++(see ``backend/api/routes.py``), not every API route: throttling every endpoint has different
++tradeoffs (exempting health checks, already-authenticated callers, the heavier upload endpoint
++needing its own limit, and so on), so it is listed as a separate, not-yet-done roadmap item rather
++than folded into this.
++
++This is in-memory and per-process by design, which is the right tradeoff for how VisionGuard ships
++today: one API process, one SQLite database, one admin account. It resets if the process restarts,
++and -- this is the one real limit worth knowing -- it does **not** share state across multiple API
++processes or replicas. If VisionGuard is ever run with more than one API worker/replica behind a
++load balancer, an attacker could spread guesses across them and this limiter would not see the
++combined rate; that would need a shared store such as Redis instead. Documented in the roadmap as a
++known limit, not hidden.
++"""
++from __future__ import annotations
++
++import threading
++import time
++from collections import deque
++from dataclasses import dataclass, field
++
++
++@dataclass
++class RateLimiter:
++    """A fixed-window limiter keyed by an arbitrary string (here, the caller's IP address).
++
++    ``max_attempts`` attempts are allowed per ``window_seconds``, counted per key independently.
++    Thread-safe: FastAPI/Starlette can run sync route dependencies in a thread pool, so two login
++    attempts can genuinely race here.
++    """
++
++    max_attempts: int
++    window_seconds: float
++    _attempts: dict[str, deque[float]] = field(default_factory=dict, init=False, repr=False)
++    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
++
++    def __post_init__(self) -> None:
++        if self.max_attempts < 1:
++            raise ValueError("max_attempts must be at least 1")
++        if self.window_seconds <= 0:
++            raise ValueError("window_seconds must be positive")
++
++    def check(self, key: str, *, now: float | None = None) -> float | None:
++        """Record an attempt for ``key`` unless the limit is already hit.
++
++        Returns ``None`` if the attempt is allowed (and records it), or the number of seconds
++        until the next attempt would be allowed if the caller has hit the limit (and does *not*
++        record this one -- a request that gets rejected doesn't also consume a future slot).
++        """
++        now = time.monotonic() if now is None else now
++        with self._lock:
++            attempts = self._attempts.setdefault(key, deque())
++            cutoff = now - self.window_seconds
++            while attempts and attempts[0] <= cutoff:
++                attempts.popleft()
++            if len(attempts) >= self.max_attempts:
++                retry_after = attempts[0] + self.window_seconds - now
++                return max(retry_after, 0.0)
++            attempts.append(now)
++            return None
++
++    def reset(self, key: str) -> None:
++        """Forget a key's attempts, e.g. after a successful login, so a legitimate user who
++        mistyped their password a few times isn't then throttled on their very next, correct
++        attempt."""
++        with self._lock:
++            self._attempts.pop(key, None)
+diff --git a/backend/main.py b/backend/main.py
+index 535c72f..5999cde 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
+ from backend import __version__
+ from backend.api.routes import api, public
+ from backend.core.config import Settings, SettingsError
++from backend.core.ratelimit import RateLimiter
+ from incidents.store import IncidentStore
+ from jobs.store import JobStore
+ 
+@@ -81,6 +82,10 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
+     app.state.store = store
+     app.state.jobs = jobs
+     app.state.worker = worker
++    # A fresh limiter per app/process -- never a module-level instance -- so one test's (or one
++    # worker's) login attempts can't throttle another's, the same isolation mistake already fixed
++    # once this week for python-dotenv and os.environ.
++    app.state.login_limiter = RateLimiter(settings.login_rate_limit, settings.login_rate_limit_window_seconds)
+     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH", "POST"],
+                        allow_headers=["Authorization", "Content-Type"])
+     app.include_router(public)
+diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
+index 8a5db10..8f35efb 100644
+--- a/docs/ROADMAP.md
++++ b/docs/ROADMAP.md
+@@ -71,6 +71,29 @@ test split, and only the replay gate on real video told them apart.
+   `tests/test_pipeline_detector.py` covering the real detector's pure logic (`results_to_detections`, `is_person_model_ref`),
+   which had no direct unit tests before.
+ 
++## Done this week (2026-12-07)
++
++- **Settings can load from a `.env` file, and actually do.** `backend/core/config.py` now calls
++  `python-dotenv` so secrets (the JWT secret, the admin password hash) don't have to be set by hand
++  in every shell. Caught and fixed one real bug before it shipped: plain `load_dotenv()` searches
++  upward from `backend/core/`'s own location on disk, not from the directory the app is actually run
++  from, so it would have silently missed a `.env` sitting in the repo root — fixed by searching from
++  the current working directory instead (`find_dotenv(usecwd=True)`). A real environment variable of
++  the same name still always wins over `.env`. 2 new tests in `tests/test_api.py`; one of them
++  exposed a second, unrelated bug in the test suite itself (`load_dotenv` writes straight into the
++  real process environment, which `pytest`'s `monkeypatch` doesn't know how to undo, so a value could
++  leak from one test into the next) — fixed in the test, not the app, since the app's behaviour was
++  correct.
++- **Login attempts are rate-limited.** `backend/core/ratelimit.py` is a small in-memory fixed-window
++  limiter; `POST /api/v1/auth/token` now allows `VG_LOGIN_RATE_LIMIT` attempts (default 5) per
++  `VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS` (default 60) per caller IP, checked *before* the password is
++  even looked at, and returns `429` with a `Retry-After` header once hit. A correct login resets the
++  counter so a legitimate user who mistyped their password isn't then locked out on the next, correct
++  attempt. 8 new behavioural tests in `tests/test_api.py` plus 9 unit tests of the limiter itself in
++  `tests/test_ratelimit.py`. **Still open (by design, see "Not done yet" below):** it is in-memory and
++  per-process, so it does not share state across multiple API replicas, and it only covers the login
++  endpoint, not every API route.
++
+ ## Not done yet, in the order I would do it
+ 
+ 1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
+@@ -82,9 +105,10 @@ test split, and only the replay gate on real video told them apart.
+    stated machine.
+ 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
+    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
+-6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login (see
+-   "Done this week" below). Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates
+-   (WebSocket), rate limiting, PostgreSQL with Alembic migrations, analysis support in the Docker images.
++6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
++   rate limiting, loading settings from `.env` (see "Done this week" below). Still to do: image detection endpoint,
++   cameras / zones / rules endpoints, live updates (WebSocket), PostgreSQL with Alembic migrations, analysis support
++   in the Docker images, a rate-limit store shared across replicas if this is ever run as more than one process.
+ 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
+    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
+    a login screen.
+@@ -101,5 +125,8 @@ test split, and only the replay gate on real video told them apart.
+ - Small, distant safety vests are not reliably detected (Finding 6); this is an open, documented limitation.
+ - Equipment memory can delay a real removal being reported by up to 5 s.
+ - CPU only; inference takes roughly 70 to 100 ms per frame on the development laptop (not a benchmark).
+-- The reviewer name is typed by the person; there is no login yet.
++- The reviewer name is still typed by the person on the review screen; admin login protects the API, but there is no
++  per-reviewer account yet.
++- The login rate limiter is in-memory and per-process; it would not catch a brute-force attempt spread across more
++  than one API replica, since each process has no idea what the others have seen.
+ - A short violation (under about 3 s) can be missed by design, pending item 1 above.
+\ No newline at end of file
+diff --git a/tests/test_api.py b/tests/test_api.py
+index b8dec19..26f9de8 100644
+--- a/tests/test_api.py
++++ b/tests/test_api.py
+@@ -66,11 +66,21 @@ def seed(client, evidence_root=None):
+ def test_settings_defaults_and_env():
+     s = Settings.from_env({})
+     assert s.db_url.startswith("sqlite") and s.auth_enabled is False
++    assert s.login_rate_limit == 5 and s.login_rate_limit_window_seconds == 60.0
+     s = Settings.from_env({"VG_DB_URL": "sqlite:///x.db", "VG_EVIDENCE_ROOT": "ev",
+                            "VG_ADMIN_PASSWORD_HASH": PASSWORD_HASH, "VG_JWT_SECRET": "z" * 32,
+-                           "VG_CORS_ORIGINS": "http://a.example, https://b.example"})
++                           "VG_CORS_ORIGINS": "http://a.example, https://b.example",
++                           "VG_LOGIN_RATE_LIMIT": "3", "VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS": "30"})
+     assert s.evidence_root == Path("ev") and s.cors_origins == ("http://a.example", "https://b.example")
+     assert s.auth_enabled is True
++    assert s.login_rate_limit == 3 and s.login_rate_limit_window_seconds == 30.0
++
++
++def test_login_rate_limit_env_vars_must_be_valid_numbers():
++    with pytest.raises(SettingsError, match="VG_LOGIN_RATE_LIMIT must be a whole number"):
++        Settings.from_env({"VG_LOGIN_RATE_LIMIT": "soon"})
++    with pytest.raises(SettingsError, match="VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS must be a number"):
++        Settings.from_env({"VG_LOGIN_RATE_LIMIT_WINDOW_SECONDS": "a bit"})
+ 
+ 
+ def test_from_env_loads_a_dot_env_file(tmp_path, monkeypatch):
+@@ -108,7 +118,8 @@ def test_from_env_prefers_a_real_environment_variable_over_dot_env(tmp_path, mon
+                                 dict(jwt_secret="s" * 32), dict(admin_password_hash=PASSWORD_HASH),
+                                 dict(jwt_expires_minutes=0, jwt_secret="s" * 32, admin_password_hash=PASSWORD_HASH),
+                                 dict(admin_username="  "), dict(db_url="  "), dict(cors_origins=("*",)),
+-                                dict(cors_origins=("localhost:5173",))])
++                                dict(cors_origins=("localhost:5173",)), dict(login_rate_limit=0),
++                                dict(login_rate_limit_window_seconds=0), dict(login_rate_limit_window_seconds=-1)])
+ def test_unsafe_settings_rejected(kw):
+     with pytest.raises(SettingsError):
+         Settings(**kw)
+@@ -323,6 +334,52 @@ def test_error_for_a_bad_token_does_not_echo_the_password_or_secret(secured):
+     assert PASSWORD not in r.text and JWT_SECRET not in r.text
+ 
+ 
++# ---------------------------------------------------------------- login rate limiting
++
++@pytest.fixture
++def rate_limited(tmp_path, evidence_root):
++    """Only 2 login attempts per minute -- low enough to hit the limit in a couple of calls."""
++    s = Settings(db_url=f"sqlite:///{tmp_path / 'r.db'}", evidence_root=evidence_root,
++                admin_password_hash=PASSWORD_HASH, jwt_secret=JWT_SECRET,
++                login_rate_limit=2, login_rate_limit_window_seconds=60)
++    with TestClient(create_app(s)) as c:
++        yield c
++
++
++def test_login_is_blocked_after_too_many_attempts(rate_limited):
++    assert login(rate_limited, password="wrong").status_code == 401
++    assert login(rate_limited, password="wrong").status_code == 401
++    r = login(rate_limited, password="wrong")
++    assert r.status_code == 429
++    assert "Retry-After" in r.headers
++    assert int(r.headers["Retry-After"]) > 0
++
++
++def test_a_blocked_caller_is_rejected_even_with_the_right_password(rate_limited):
++    """The limit is checked before the password, on purpose: a brute-force attempt shouldn't get
++    to keep trying passwords just because it eventually typed the real one."""
++    login(rate_limited, password="wrong")
++    login(rate_limited, password="wrong")
++    assert login(rate_limited, password=PASSWORD).status_code == 429
++
++
++def test_a_successful_login_resets_the_rate_limit(rate_limited):
++    login(rate_limited, password="wrong")  # 1 of 2 used
++    assert login(rate_limited, password=PASSWORD).status_code == 200  # 2 of 2 used, but succeeds
++    # if the limit had not reset, this next attempt would be the 3rd and get a 429
++    assert login(rate_limited, password="wrong").status_code == 401
++
++
++def test_rate_limit_is_independent_per_app_instance(rate_limited, secured):
++    """Regression check for the exact bug class found in the .env work this week: state that
++    leaks across app instances (or test runs) rather than living fresh on each one."""
++    login(rate_limited, password="wrong")
++    login(rate_limited, password="wrong")
++    assert login(rate_limited, password="wrong").status_code == 429
++    # `secured` is a separate app (default login_rate_limit=5) and must not be affected at all
++    assert login(secured, password="wrong").status_code == 401
++
++
+ # ---------------------------------------------------------------- cors
+ 
+ def test_cors_only_for_allowed_origins(client):
+diff --git a/tests/test_ratelimit.py b/tests/test_ratelimit.py
+new file mode 100644
+index 0000000..f6a2a4e
+--- /dev/null
++++ b/tests/test_ratelimit.py
+@@ -0,0 +1,72 @@
++"""Unit tests for backend.core.ratelimit.RateLimiter, independent of the login endpoint that uses
++it (tests/test_api.py covers that integration)."""
++import pytest
++
++from backend.core.ratelimit import RateLimiter
++
++
++def test_allows_attempts_up_to_the_limit():
++    limiter = RateLimiter(max_attempts=3, window_seconds=60)
++    assert limiter.check("a", now=0.0) is None
++    assert limiter.check("a", now=1.0) is None
++    assert limiter.check("a", now=2.0) is None
++
++
++def test_blocks_once_the_limit_is_hit_within_the_window():
++    limiter = RateLimiter(max_attempts=2, window_seconds=60)
++    limiter.check("a", now=0.0)
++    limiter.check("a", now=1.0)
++    retry_after = limiter.check("a", now=2.0)
++    assert retry_after is not None and retry_after > 0
++
++
++def test_retry_after_counts_down_to_when_the_oldest_attempt_expires():
++    limiter = RateLimiter(max_attempts=1, window_seconds=10)
++    limiter.check("a", now=0.0)
++    retry_after = limiter.check("a", now=4.0)
++    assert retry_after == pytest.approx(6.0)
++
++
++def test_a_blocked_attempt_is_not_itself_recorded():
++    """Being rejected shouldn't push back the window further -- otherwise a caller that keeps
++    hammering the endpoint while blocked would never recover."""
++    limiter = RateLimiter(max_attempts=1, window_seconds=10)
++    limiter.check("a", now=0.0)
++    limiter.check("a", now=1.0)  # blocked, must not count
++    limiter.check("a", now=2.0)  # also blocked, must not count
++    assert limiter.check("a", now=10.0) is None  # the original attempt (t=0) has now expired
++
++
++def test_old_attempts_outside_the_window_are_forgotten():
++    limiter = RateLimiter(max_attempts=1, window_seconds=10)
++    limiter.check("a", now=0.0)
++    assert limiter.check("a", now=5.0) is not None  # still inside the window
++    assert limiter.check("a", now=10.1) is None  # window has fully elapsed
++
++
++def test_different_keys_are_independent():
++    limiter = RateLimiter(max_attempts=1, window_seconds=60)
++    assert limiter.check("a", now=0.0) is None
++    assert limiter.check("b", now=0.0) is None  # a different key, not affected by "a"'s usage
++    assert limiter.check("a", now=1.0) is not None
++
++
++def test_reset_clears_a_key_immediately():
++    limiter = RateLimiter(max_attempts=1, window_seconds=60)
++    limiter.check("a", now=0.0)
++    assert limiter.check("a", now=1.0) is not None
++    limiter.reset("a")
++    assert limiter.check("a", now=1.0) is None
++
++
++def test_reset_on_an_unknown_key_does_not_raise():
++    RateLimiter(max_attempts=1, window_seconds=60).reset("never-seen")
++
++
++@pytest.mark.parametrize("kw", [dict(max_attempts=0), dict(max_attempts=-1),
++                                dict(window_seconds=0), dict(window_seconds=-1)])
++def test_invalid_construction_is_rejected(kw):
++    base = dict(max_attempts=1, window_seconds=60)
++    base.update(kw)
++    with pytest.raises(ValueError):
++        RateLimiter(**base)
