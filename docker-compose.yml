@@ -1,7 +1,26 @@
 # One command to run the API and the dashboard:  docker compose up --build
 #   dashboard: http://localhost:8080      API docs: http://localhost:8000/docs
 # Incidents and pictures live in ./outputs on your machine, so they survive restarts.
+#
+# SQLite (below) is the default: no extra service, nothing to migrate, fine for one admin on one
+# machine. To use PostgreSQL instead: uncomment the `db` service and its `depends_on` entry below,
+# change `api`'s VG_DB_URL to the postgresql:// line underneath it, then run the migration once
+# against the running container before (or after) your first `docker compose up`:
+#   docker compose run --rm api alembic upgrade head
+# This project does not run that automatically on container start -- an automatic, unreviewed
+# schema migration on every deploy is itself a production risk, so it stays a deliberate, visible
+# step instead of being hidden in an entrypoint script.
 services:
+  # db:
+  #   image: postgres:16
+  #   environment:
+  #     POSTGRES_DB: visionguard
+  #     POSTGRES_USER: visionguard
+  #     POSTGRES_PASSWORD: choose-a-real-password
+  #   volumes:
+  #     - pgdata:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
   api:
     build:
       context: .
@@ -10,12 +29,15 @@ services:
       - "8000:8000"
     environment:
       VG_DB_URL: sqlite:////app/outputs/visionguard.db
+      # VG_DB_URL: postgresql://visionguard:choose-a-real-password@db:5432/visionguard
       VG_EVIDENCE_ROOT: /app/outputs
       VG_CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
       # VG_ADMIN_PASSWORD_HASH: output-of-python--m-scripts.hash_password
       # VG_JWT_SECRET: choose-32-or-more-random-characters
     volumes:
       - ./outputs:/app/outputs
+    # depends_on:
+    #   - db
     restart: unless-stopped
 
   web:
@@ -29,3 +51,7 @@ services:
     depends_on:
       - api
     restart: unless-stopped
+
+# Uncomment alongside the `db` service above.
+# volumes:
+#   pgdata:

@@ -94,6 +94,38 @@ test split, and only the replay gate on real video told them apart.
   per-process, so it does not share state across multiple API replicas, and it only covers the login
   endpoint, not every API route.
 
+## Done this week (2026-12-18)
+
+- **PostgreSQL through real Alembic migrations, not just `create_all`.** SQLite (dev, and every
+  test's own throwaway database) still uses `IncidentStore.create_schema()` /
+  `JobStore.create_schema()`, which call SQLAlchemy's `create_all()` directly — simple and fast for
+  a database nothing depends on yet. A real PostgreSQL deployment is set up with
+  `alembic upgrade head` instead: `migrations/versions/0001_initial_schema.py` is a hand-reviewed
+  version of what `alembic revision --autogenerate` produced from the ORM models, and
+  `tests/test_migrations.py` checks it against the live models on every test run, so the two cannot
+  silently drift apart the way `create_all()` vs. a future Alembic revision could. Verified against
+  a real local PostgreSQL 16 instance, not only SQLite: ran `alembic upgrade head`, confirmed
+  `alembic check` finds zero further diff against the ORM, round-tripped `upgrade head` →
+  `downgrade base`, and ran the real `IncidentStore`/`JobStore` read/write path against the
+  Alembic-created tables with `create_schema()` never called. Found and fixed one real
+  compatibility issue in doing this: SQLAlchemy 2.1.9 resolves a bare `postgresql://` URL to the
+  `psycopg` (v3) driver by default, not `psycopg2` — the project ships `psycopg[binary]`
+  accordingly, so a standard cloud-Postgres connection string works without editing its scheme.
+  Also found and fixed a second, unrelated bug while writing `tests/test_migrations.py`: Alembic's
+  boilerplate `fileConfig()` call in `migrations/env.py` disables every other logger already
+  configured in the process by default, which is invisible when `alembic upgrade head` runs as its
+  own short-lived process in production, but was silencing application loggers (e.g.
+  `SafetyEngine`'s) for the rest of the test session once a migration ran through Alembic's Python
+  API in-process — breaking an unrelated, pre-existing test
+  (`test_rules_engine.py::test_a_crashing_rule_does_not_stop_the_others`) that asserts on captured
+  log output. Fixed with `disable_existing_loggers=False` and covered by its own regression test.
+  This is the same class of bug as the `python-dotenv`/`os.environ` leak found last week: a global,
+  process-wide side effect from a library call that looks completely safe in isolation. **Still
+  open:** the Docker image does not run `alembic upgrade head` automatically on start-up — that is
+  left a deliberate, visible step rather than hidden in an entrypoint script (see
+  `docker-compose.yml`'s comments); and there is no tooling yet to migrate existing SQLite incident
+  data into a new PostgreSQL database, so switching is a fresh start, not a data migration.
+
 ## Not done yet, in the order I would do it
 
 1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
@@ -106,9 +138,10 @@ test split, and only the replay gate on real video told them apart.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
-   rate limiting, loading settings from `.env` (see "Done this week" below). Still to do: image detection endpoint,
-   cameras / zones / rules endpoints, live updates (WebSocket), PostgreSQL with Alembic migrations, analysis support
-   in the Docker images, a rate-limit store shared across replicas if this is ever run as more than one process.
+   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations (see "Done this week" below).
+   Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates (WebSocket), running
+   migrations automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if
+   this is ever run as more than one process.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
    a login screen.

@@ -71,6 +71,36 @@ caller IP (`VG_LOGIN_RATE_LIMIT`, default 5 per `VG_LOGIN_RATE_LIMIT_WINDOW_SECO
 the password hash can't just be brute-forced over the network; a caller over the limit gets `429`
 with a `Retry-After` header.
 
+### Using PostgreSQL instead of SQLite
+
+SQLite (the default) is a single file and needs nothing else running, which is fine for one laptop
+and one admin. For a real deployment, point `VG_DB_URL` at PostgreSQL instead
+(`postgresql://user:password@host:5432/visionguard`) and create the schema with Alembic rather than
+letting the app create it:
+
+```powershell
+python -m pip install -r requirements-backend.txt
+$env:VG_DB_URL = "postgresql://user:password@host:5432/visionguard"
+alembic upgrade head
+python -m uvicorn backend.main:create_app --factory --port 8000
+```
+
+`alembic upgrade head` reads `VG_DB_URL` the same way the app does (including from a `.env` file),
+so nothing needs to be typed twice. Internally this uses `psycopg` (v3), which is what SQLAlchemy
+resolves a plain `postgresql://` URL to by default — passing `postgresql+psycopg2://` would need
+`psycopg2` installed separately and is not what this project ships.
+
+Why a migration tool instead of just letting the app create the tables: `create_schema()` (which
+the app still calls on every start-up, SQLite or not) uses SQLAlchemy's `create_all()`, which can
+create a table that doesn't exist yet but can't alter one that already does. That's fine for SQLite,
+where every test and every local run starts from an empty file anyway. It is not fine for a
+PostgreSQL database that has real incidents in it: the day a column gets added to `IncidentRow`,
+`create_all()` would silently do nothing on that database, and the app would start up seemingly
+fine and then fail the first time it touched the new column. Alembic revisions
+(`migrations/versions/`) are how schema changes reach an existing database from here on;
+`migrations/versions/0001_initial_schema.py` is the starting point, and
+`tests/test_migrations.py` checks that it still matches the ORM models exactly, on every test run.
+
 ### Analyse a video through the API
 
 Set `VG_WEIGHTS` to turn on video analysis (it needs the full environment: `requirements.txt`, not only the backend file):
