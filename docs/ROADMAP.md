@@ -126,6 +126,31 @@ test split, and only the replay gate on real video told them apart.
   `docker-compose.yml`'s comments); and there is no tooling yet to migrate existing SQLite incident
   data into a new PostgreSQL database, so switching is a fresh start, not a data migration.
 
+## Done this week (2026-12-21)
+
+- **Single-image detection endpoint.** `POST /api/v1/detect` judges one uploaded image the same way
+  the video pipeline judges one frame of video -- same shared detector (`AnalysisWorker.get_detector()`,
+  renamed from the private `_get_detector()` so the image endpoint and video jobs can both use it
+  without loading the model weights twice), same safety-rule configuration, same work-area/zone
+  handling -- so an image and a video frame of the same scene can never disagree about what counts
+  as a violation. It is synchronous rather than job-based: an image is small enough that there is no
+  need for the upload-then-poll flow video analysis uses. Checked against the real `ultralytics`
+  model-loading path (not only the test double): running it with the sandbox's generic COCO
+  `yolo11s.pt` in place of real PPE weights correctly fails fast with a clear "model has no
+  class(es) ['helmet', 'vest']" error from the existing weights-validation check in
+  `pipeline/detector.py`, rather than silently misbehaving -- confirming the new endpoint's wiring
+  through to real model loading is correct, even though a meaningful end-to-end detection result
+  needs the real trained weights this sandbox doesn't have. 17 new tests
+  (`tests/test_detect_image.py`) cover a found violation, an empty scene, explicit vs. derived
+  `camera_id`, rejected file types and unreadable/empty/oversized uploads, work-area inclusion and
+  exclusion, bad zone data, the 503-when-disabled case, the shared-detector-instance behaviour, and
+  the auth requirement. **Not done:** cameras / zones / rules endpoints and WebSocket live updates
+  remain (see item 6 below); no real-model smoke test was added to the permanent suite, since the
+  existing test suite has no precedent for one either -- every `YoloDetector`/`yolo11s.pt` reference
+  elsewhere tests either a config default or a validation error raised before any model is loaded,
+  never real inference, and adding one here would need the real trained weights bundled or
+  downloaded in CI to mean anything.
+
 ## Not done yet, in the order I would do it
 
 1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
@@ -138,8 +163,8 @@ test split, and only the replay gate on real video told them apart.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
-   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations (see "Done this week" below).
-   Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates (WebSocket), running
+   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection
+   (see "Done this week" above). Still to do: cameras / zones / rules endpoints, live updates (WebSocket), running
    migrations automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if
    this is ever run as more than one process.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.

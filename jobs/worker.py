@@ -160,7 +160,10 @@ class AnalysisWorker:
             finally:
                 self._queue.task_done()
 
-    def _get_detector(self) -> FrameDetector:
+    def get_detector(self) -> FrameDetector:
+        """Loads the model on first use and caches it; every job (and, via the image-detection
+        endpoint, every single-image request) shares this one instance rather than each loading its
+        own copy of the weights."""
         if self._detector is None:
             self._detector = self._detector_factory()
         return self._detector
@@ -176,7 +179,7 @@ class AnalysisWorker:
         try:
             if not source.is_file():
                 raise VideoError("uploaded video is missing")
-            detector = self._get_detector()
+            detector = self.get_detector()
             cap = cv2.VideoCapture(str(source))
             try:
                 fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)

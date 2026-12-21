@@ -1,0 +1,409 @@
+diff --git a/README.md b/README.md
+index 795905a..5648f43 100644
+--- a/README.md
++++ b/README.md
+@@ -113,6 +113,10 @@ python -m uvicorn backend.main:create_app --factory --port 8000
+ `POST /api/v1/analyses` takes a video file (`.mp4 .m4v .mov .avi .mkv .webm`, 200 MB and 10 minutes by default) and returns a job id at once. One job runs at a time in the background; `GET /api/v1/analyses/{id}` shows progress, `POST /api/v1/analyses/{id}/cancel` stops it, and when it succeeds the incidents are listed at `GET /api/v1/incidents?run_id={id}` and the annotated video is at `/api/v1/analyses/{id}/video`. The uploaded source video is deleted when the job ends (`VG_KEEP_UPLOADS=true` keeps it). Optional form fields: `camera_id`, `stride`, `max_seconds`, `open_after_seconds`, `close_after_seconds`, `memory_seconds`, `work_area` and `zones` (polygons as fractions of the frame). `GET /api/v1/model` shows the weights fingerprint and limits. Without `VG_WEIGHTS` these endpoints answer 503 and the rest of the API works as before.
+ Other settings: `VG_PERSON_WEIGHTS` (default `yolo11s.pt`, downloaded on the first run so it needs internet; people come from this general model and helmets and vests from `VG_WEIGHTS`; `off` uses the trained model for people too; see "Finding 5" in `docs/EXPERIMENTS.md`), `VG_IMGSZ` (960), `VG_CONF` (0.35), `VG_DEVICE` (cpu), `VG_SAFETY_CONFIG`, `VG_UPLOAD_ROOT`, `VG_MAX_UPLOAD_MB`, `VG_MAX_VIDEO_SECONDS`.
+ 
++### Analyse a single image through the API
++
++`POST /api/v1/detect` takes one image (`.jpg .jpeg .png`) and returns the result straight away, in the same request -- there is only one frame to look at, so unlike video analysis there is no job to poll. It needs `VG_WEIGHTS` set, the same as video analysis, and answers 503 without it. It accepts the same optional form fields as video analysis that make sense for a single frame -- `camera_id`, `work_area`, `zones` -- and is judged by the exact same detector, safety-rule configuration and work-area/zone handling as one frame of video, so the two can never disagree about what counts as a violation. The response lists every detection, a per-person helmet/vest/operator judgement, anyone outside the work area, and any violations raised.
++
+ ## Run the dashboard
+ 
+ Needs Node 20.19+ or 22.12+. With the API running (previous section), in a second terminal:
+diff --git a/backend/api/analyses.py b/backend/api/analyses.py
+index 1d7e6d1..f28fcf8 100644
+--- a/backend/api/analyses.py
++++ b/backend/api/analyses.py
+@@ -1,12 +1,16 @@
+-"""Video analysis endpoints: upload a video, follow the job, fetch the annotated result.
++"""Video analysis endpoints (upload a video, follow the job, fetch the annotated result) and the
++single-image detection endpoint.
+ 
+ Rules this file enforces (each has a test):
+-* only video file types are accepted, and the file must really open as a video;
++* only video file types are accepted, and the file must really open as a video; only image file
++  types are accepted for a single image, and it must really decode as one;
+ * the size and length limits come from the settings, and an oversized upload is refused before it
+-  is copied anywhere;
++  is copied anywhere (video) or decoded (image);
+ * the uploaded file name is only ever shown back to the user, never used as a path;
+ * job ids are checked against a fixed pattern before they touch the file system;
+-* analysis is optional: without model weights these endpoints answer 503 and say why.
++* analysis is optional: without model weights these endpoints answer 503 and say why;
++* a single image is judged by the exact same detector, safety rules and work-area/zone handling as
++  one frame of a video, so the two never disagree about what counts as a violation.
+ """
+ from __future__ import annotations
+ 
+@@ -22,12 +26,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
+ from fastapi.concurrency import run_in_threadpool
+ from fastapi.responses import FileResponse
+ 
+-from backend.api.schemas import AnalysisJob, AnalysisPage, JobStatusName, ModelInfo
++from backend.api.schemas import (
++    AnalysisJob, AnalysisPage, BoxOut, DetectionOut, ImageDetectionResult, JobStatusName, ModelInfo,
++    PersonStatus, ViolationOut)
+ from backend.core.config import Settings
+ from jobs.store import JobAlreadyFinished, JobNotFound, JobRecord, JobStore
+ from safety.zones import Zone, ZoneError
+ 
+ ALLOWED_EXTENSIONS = (".mp4", ".m4v", ".mov", ".avi", ".mkv", ".webm")
++ALLOWED_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
+ JOB_ID = re.compile(r"^[0-9a-f]{12}$")
+ CHUNK = 1024 * 1024
+ MAX_ZONES = 20
+@@ -177,6 +184,81 @@ async def create_analysis(
+     return job_json(job, worker)
+ 
+ 
++async def read_image_upload(file: UploadFile, limit_bytes: int):
++    """Reads the whole upload into memory -- images are small, so unlike a video there is no job
++    queue or disk bookkeeping needed -- and decodes it as a BGR frame. Raises the same 413/400/422
++    the video upload path does, for the same reasons."""
++    import cv2  # imported here, not at module level: an API with analysis disabled needs no OpenCV
++    import numpy as np
++
++    data = await file.read(limit_bytes + 1)
++    if len(data) > limit_bytes:
++        raise HTTPException(status_code=413, detail="the image is larger than the allowed size")
++    if not data:
++        raise HTTPException(status_code=400, detail="the uploaded file is empty")
++    frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
++    if frame is None:
++        raise HTTPException(status_code=422, detail="the file is not a readable image")
++    return frame
++
++
++@router.post("/detect", response_model=ImageDetectionResult)
++async def detect_image(
++    file: Annotated[UploadFile, File()],
++    camera_id: Annotated[str | None, Form()] = None,
++    work_area: Annotated[str | None, Form()] = None,
++    zones: Annotated[str | None, Form()] = None,
++    worker=Depends(get_worker),
++    settings: Settings = Depends(get_settings),
++) -> ImageDetectionResult:
++    """Judge a single image the same way the video pipeline judges one frame of video: the same
++    shared detector (``worker.get_detector()``, loaded once), the same safety rule configuration,
++    and the same work-area/zone handling -- just without tracking or multi-frame incidents, since
++    there is only one frame to look at. Synchronous: an image is small enough not to need the job
++    queue video analysis uses, so the result comes back in the response instead of being polled
++    for."""
++    from pipeline.factory import PipelineOptions, build_pipeline  # heavy (torch via the tracker):
++    # only imported when analysis is enabled, same reasoning as elsewhere in this file
++
++    name = clean_name(file.filename)
++    extension = Path(name).suffix.lower()
++    if extension not in ALLOWED_IMAGE_EXTENSIONS:
++        raise HTTPException(status_code=415,
++                            detail=f"unsupported file type; use one of {', '.join(ALLOWED_IMAGE_EXTENSIONS)}")
++    camera = clean_camera(camera_id, Path(name).stem[:120] or "camera")
++    area_polygon, zone_list = parse_zones(work_area, zones)
++    work_area_zone = Zone.from_dict({"name": "work_area", "polygon": area_polygon}) if area_polygon else None
++
++    limit = settings.max_upload_mb * 1024 * 1024
++    frame = await read_image_upload(file, limit)
++
++    detector = worker.get_detector()
++    pipeline = build_pipeline(
++        detector, fps=1.0,  # nominal: there is one frame, so no timing in this image affects the result
++        options=PipelineOptions(
++            camera_id=camera, stride=1, memory_seconds=0,  # no prior frames for equipment memory to draw on
++            safety_config=worker.safety_config,
++            zones=tuple(Zone.from_dict(z) for z in zone_list), work_area=work_area_zone,
++            min_confidence=worker.min_confidence))
++    result = await run_in_threadpool(pipeline.process_frame, frame, 0, 0.0)
++
++    def box_out(box) -> BoxOut:
++        return BoxOut(x1=box.x1, y1=box.y1, x2=box.x2, y2=box.y2)
++
++    return ImageDetectionResult(
++        camera_id=camera, frame_width=frame.shape[1], frame_height=frame.shape[0],
++        detections=[DetectionOut(class_name=d.class_name, confidence=d.confidence, box=box_out(d.box))
++                    for d in result.detections],
++        people=[PersonStatus(person_index=s.person_index, box=box_out(s.person.box), helmet=s.helmet,
++                             vest=s.vest, is_operator=s.is_operator, reasons=list(s.reasons))
++                for s in result.statuses],
++        outside_work_area=[box_out(person.box) for person, _track_id in result.outside_persons],
++        violations=[ViolationOut(rule_id=e.rule_id, outcome=e.outcome, severity=e.severity,
++                                 person_index=e.person_index, details=e.details)
++                    for e in result.events],
++        timings_ms=result.timings_ms)
++
++
+ def _job_or_404(jobs: JobStore, job_id: str) -> JobRecord:
+     if not JOB_ID.match(job_id):
+         raise HTTPException(status_code=404, detail="analysis not found")
+diff --git a/backend/api/schemas.py b/backend/api/schemas.py
+index 0d6c24f..0e479d2 100644
+--- a/backend/api/schemas.py
++++ b/backend/api/schemas.py
+@@ -116,6 +116,52 @@ class AnalysisPage(BaseModel):
+     offset: int
+ 
+ 
++class BoxOut(BaseModel):
++    x1: float
++    y1: float
++    x2: float
++    y2: float
++
++
++class DetectionOut(BaseModel):
++    class_name: str
++    confidence: float
++    box: BoxOut
++
++
++class PersonStatus(BaseModel):
++    """What was concluded about one person inside the work area (or every detected person, if no
++    work area was sent). ``helmet``/``vest`` are 'yes', 'no' or 'unknown' -- only 'no' can raise a
++    violation; 'unknown' means the evidence was too weak to judge either way, and ``reasons``
++    explains why."""
++
++    person_index: int
++    box: BoxOut
++    helmet: Literal["yes", "no", "unknown"]
++    vest: Literal["yes", "no", "unknown"]
++    is_operator: bool
++    reasons: list[str]
++
++
++class ViolationOut(BaseModel):
++    rule_id: str
++    outcome: Literal["violation", "uncertain"]
++    severity: Literal["low", "medium", "high"]
++    person_index: int
++    details: dict[str, Any]
++
++
++class ImageDetectionResult(BaseModel):
++    camera_id: str
++    frame_width: int
++    frame_height: int
++    detections: list[DetectionOut]
++    people: list[PersonStatus]
++    outside_work_area: list[BoxOut]
++    violations: list[ViolationOut]
++    timings_ms: dict[str, float]
++
++
+ class ModelInfo(BaseModel):
+     enabled: bool
+     weights_name: str | None = None
+diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
+index bba4a7d..954f5db 100644
+--- a/docs/ROADMAP.md
++++ b/docs/ROADMAP.md
+@@ -126,6 +126,31 @@ test split, and only the replay gate on real video told them apart.
+   `docker-compose.yml`'s comments); and there is no tooling yet to migrate existing SQLite incident
+   data into a new PostgreSQL database, so switching is a fresh start, not a data migration.
+ 
++## Done this week (2026-12-21)
++
++- **Single-image detection endpoint.** `POST /api/v1/detect` judges one uploaded image the same way
++  the video pipeline judges one frame of video -- same shared detector (`AnalysisWorker.get_detector()`,
++  renamed from the private `_get_detector()` so the image endpoint and video jobs can both use it
++  without loading the model weights twice), same safety-rule configuration, same work-area/zone
++  handling -- so an image and a video frame of the same scene can never disagree about what counts
++  as a violation. It is synchronous rather than job-based: an image is small enough that there is no
++  need for the upload-then-poll flow video analysis uses. Checked against the real `ultralytics`
++  model-loading path (not only the test double): running it with the sandbox's generic COCO
++  `yolo11s.pt` in place of real PPE weights correctly fails fast with a clear "model has no
++  class(es) ['helmet', 'vest']" error from the existing weights-validation check in
++  `pipeline/detector.py`, rather than silently misbehaving -- confirming the new endpoint's wiring
++  through to real model loading is correct, even though a meaningful end-to-end detection result
++  needs the real trained weights this sandbox doesn't have. 17 new tests
++  (`tests/test_detect_image.py`) cover a found violation, an empty scene, explicit vs. derived
++  `camera_id`, rejected file types and unreadable/empty/oversized uploads, work-area inclusion and
++  exclusion, bad zone data, the 503-when-disabled case, the shared-detector-instance behaviour, and
++  the auth requirement. **Not done:** cameras / zones / rules endpoints and WebSocket live updates
++  remain (see item 6 below); no real-model smoke test was added to the permanent suite, since the
++  existing test suite has no precedent for one either -- every `YoloDetector`/`yolo11s.pt` reference
++  elsewhere tests either a config default or a validation error raised before any model is loaded,
++  never real inference, and adding one here would need the real trained weights bundled or
++  downloaded in CI to mean anything.
++
+ ## Not done yet, in the order I would do it
+ 
+ 1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
+@@ -138,8 +163,8 @@ test split, and only the replay gate on real video told them apart.
+ 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
+    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
+ 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
+-   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations (see "Done this week" below).
+-   Still to do: image detection endpoint, cameras / zones / rules endpoints, live updates (WebSocket), running
++   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection
++   (see "Done this week" above). Still to do: cameras / zones / rules endpoints, live updates (WebSocket), running
+    migrations automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if
+    this is ever run as more than one process.
+ 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
+diff --git a/jobs/worker.py b/jobs/worker.py
+index 7e85891..37035c7 100644
+--- a/jobs/worker.py
++++ b/jobs/worker.py
+@@ -160,7 +160,10 @@ class AnalysisWorker:
+             finally:
+                 self._queue.task_done()
+ 
+-    def _get_detector(self) -> FrameDetector:
++    def get_detector(self) -> FrameDetector:
++        """Loads the model on first use and caches it; every job (and, via the image-detection
++        endpoint, every single-image request) shares this one instance rather than each loading its
++        own copy of the weights."""
+         if self._detector is None:
+             self._detector = self._detector_factory()
+         return self._detector
+@@ -176,7 +179,7 @@ class AnalysisWorker:
+         try:
+             if not source.is_file():
+                 raise VideoError("uploaded video is missing")
+-            detector = self._get_detector()
++            detector = self.get_detector()
+             cap = cv2.VideoCapture(str(source))
+             try:
+                 fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+diff --git a/tests/test_detect_image.py b/tests/test_detect_image.py
+new file mode 100644
+index 0000000..6feb0b3
+--- /dev/null
++++ b/tests/test_detect_image.py
+@@ -0,0 +1,135 @@
++"""Tests for POST /api/v1/detect: judging a single image through the same detector and safety
++rules the video pipeline uses for one frame, without tracking or multi-frame incidents."""
++import cv2
++import numpy as np
++import pytest
++
++from tests.test_analyses import W, H, ROOT, Scripted, make_client, person_no_helmet
++
++
++def encode_image(width=W, height=H, color=(128, 128, 128)) -> bytes:
++    frame = np.full((height, width, 3), color, dtype=np.uint8)
++    ok, buf = cv2.imencode(".jpg", frame)
++    assert ok
++    return buf.tobytes()
++
++
++def post_image(client, data=None, name="site.jpg", content_type="image/jpeg", body=None, **fields):
++    body = encode_image() if body is None else body
++    return client.post("/api/v1/detect", files={"file": (name, body, content_type)}, data=fields)
++
++
++@pytest.fixture
++def client(tmp_path):
++    with make_client(tmp_path, lambda: Scripted()) as c:
++        yield c
++
++
++def test_detects_a_violation_in_a_single_image(client):
++    r = post_image(client)
++    assert r.status_code == 200
++    body = r.json()
++    assert body["frame_width"] == W and body["frame_height"] == H
++    assert body["camera_id"] == "site"  # derived from the file name, like the video endpoint
++    assert len(body["people"]) == 1
++    person = body["people"][0]
++    assert person["helmet"] == "no" and person["vest"] == "yes"
++    assert any(v["rule_id"] == "no_helmet" for v in body["violations"])
++    assert body["outside_work_area"] == []
++    assert "detect" in body["timings_ms"]
++
++
++def test_an_empty_scene_has_no_people_or_violations(tmp_path):
++    with make_client(tmp_path, lambda: Scripted(frames=0)) as c:
++        body = post_image(c).json()
++    assert body["people"] == [] and body["violations"] == [] and body["detections"] == []
++
++
++def test_camera_id_can_be_set_explicitly(client):
++    body = post_image(client, camera_id="loading-dock").json()
++    assert body["camera_id"] == "loading-dock"
++
++
++@pytest.mark.parametrize("name", ["scene.txt", "scene.mp4", "scene"])
++def test_non_image_extensions_are_rejected(client, name):
++    r = post_image(client, name=name)
++    assert r.status_code == 415
++
++
++def test_unreadable_image_data_is_rejected(client):
++    r = post_image(client, body=b"not actually an image")
++    assert r.status_code == 422
++
++
++def test_an_empty_file_is_rejected(client):
++    r = post_image(client, body=b"")
++    assert r.status_code == 400
++
++
++def test_an_oversized_image_is_rejected(tmp_path):
++    with make_client(tmp_path, lambda: Scripted(), max_upload_mb=1) as c:
++        r = post_image(c, body=b"x" * (2 * 1024 * 1024))
++        assert r.status_code == 413
++
++
++def test_a_work_area_that_excludes_the_person_hides_them_from_judgement(client):
++    # same "far corner" polygon used by the equivalent video test: it does not contain the
++    # person's feet, so they must not be judged at all -- only listed as outside the area
++    far = '[[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1]]'
++    body = post_image(client, work_area=far).json()
++    assert body["people"] == [] and body["violations"] == []
++    assert len(body["outside_work_area"]) == 1
++
++
++def test_a_work_area_that_includes_the_person_still_judges_them(client):
++    whole_frame = '[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]'
++    body = post_image(client, work_area=whole_frame).json()
++    assert len(body["people"]) == 1 and body["outside_work_area"] == []
++
++
++@pytest.mark.parametrize("fields", [{"work_area": "not json"}, {"work_area": "[[0,0],[1,1]]"},
++                                    {"zones": '[{"name": "z"}]'}])
++def test_bad_zone_data_is_refused(client, fields):
++    assert post_image(client, **fields).status_code == 422
++
++
++def test_detect_image_requires_analysis_to_be_enabled(tmp_path):
++    from backend.main import create_app
++    from backend.core.config import Settings
++    from fastapi.testclient import TestClient
++
++    settings = Settings(db_url=f"sqlite:///{tmp_path / 'a.db'}", evidence_root=tmp_path / "outputs",
++                        safety_config=ROOT / "experiments/safety/chosen.yaml")  # no weights: disabled
++    (tmp_path / "outputs").mkdir()
++    with TestClient(create_app(settings)) as c:
++        r = post_image(c)
++    assert r.status_code == 503
++
++
++def test_the_shared_detector_is_loaded_only_once_across_requests(tmp_path):
++    loads = []
++
++    def factory():
++        loads.append(1)
++        return Scripted()
++
++    with make_client(tmp_path, factory) as c:
++        assert post_image(c).status_code == 200
++        assert post_image(c).status_code == 200
++    assert len(loads) == 1, "the model should be loaded lazily once and reused, not per request"
++
++
++def test_detect_image_endpoint_requires_a_token(tmp_path):
++    from backend.main import create_app
++    from backend.core.config import Settings
++    from fastapi.testclient import TestClient
++    from backend.core.auth import hash_password
++
++    settings = Settings(
++        db_url=f"sqlite:///{tmp_path / 'a.db'}", evidence_root=tmp_path / "outputs",
++        safety_config=ROOT / "experiments/safety/chosen.yaml",
++        admin_password_hash=hash_password("a-real-password"), jwt_secret="z" * 32)
++    (tmp_path / "outputs").mkdir()
++    with TestClient(create_app(settings, detector_factory=lambda: Scripted())) as c:
++        r = post_image(c)
++    assert r.status_code == 401

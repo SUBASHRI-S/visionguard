@@ -1,12 +1,16 @@
-"""Video analysis endpoints: upload a video, follow the job, fetch the annotated result.
+"""Video analysis endpoints (upload a video, follow the job, fetch the annotated result) and the
+single-image detection endpoint.
 
 Rules this file enforces (each has a test):
-* only video file types are accepted, and the file must really open as a video;
+* only video file types are accepted, and the file must really open as a video; only image file
+  types are accepted for a single image, and it must really decode as one;
 * the size and length limits come from the settings, and an oversized upload is refused before it
-  is copied anywhere;
+  is copied anywhere (video) or decoded (image);
 * the uploaded file name is only ever shown back to the user, never used as a path;
 * job ids are checked against a fixed pattern before they touch the file system;
-* analysis is optional: without model weights these endpoints answer 503 and say why.
+* analysis is optional: without model weights these endpoints answer 503 and say why;
+* a single image is judged by the exact same detector, safety rules and work-area/zone handling as
+  one frame of a video, so the two never disagree about what counts as a violation.
 """
 from __future__ import annotations
 
@@ -22,12 +26,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from backend.api.schemas import AnalysisJob, AnalysisPage, JobStatusName, ModelInfo
+from backend.api.schemas import (
+    AnalysisJob, AnalysisPage, BoxOut, DetectionOut, ImageDetectionResult, JobStatusName, ModelInfo,
+    PersonStatus, ViolationOut)
 from backend.core.config import Settings
 from jobs.store import JobAlreadyFinished, JobNotFound, JobRecord, JobStore
 from safety.zones import Zone, ZoneError
 
 ALLOWED_EXTENSIONS = (".mp4", ".m4v", ".mov", ".avi", ".mkv", ".webm")
+ALLOWED_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
 JOB_ID = re.compile(r"^[0-9a-f]{12}$")
 CHUNK = 1024 * 1024
 MAX_ZONES = 20
@@ -175,6 +182,81 @@ async def create_analysis(
         raise
     worker.submit(job_id)
     return job_json(job, worker)
+
+
+async def read_image_upload(file: UploadFile, limit_bytes: int):
+    """Reads the whole upload into memory -- images are small, so unlike a video there is no job
+    queue or disk bookkeeping needed -- and decodes it as a BGR frame. Raises the same 413/400/422
+    the video upload path does, for the same reasons."""
+    import cv2  # imported here, not at module level: an API with analysis disabled needs no OpenCV
+    import numpy as np
+
+    data = await file.read(limit_bytes + 1)
+    if len(data) > limit_bytes:
+        raise HTTPException(status_code=413, detail="the image is larger than the allowed size")
+    if not data:
+        raise HTTPException(status_code=400, detail="the uploaded file is empty")
+    frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if frame is None:
+        raise HTTPException(status_code=422, detail="the file is not a readable image")
+    return frame
+
+
+@router.post("/detect", response_model=ImageDetectionResult)
+async def detect_image(
+    file: Annotated[UploadFile, File()],
+    camera_id: Annotated[str | None, Form()] = None,
+    work_area: Annotated[str | None, Form()] = None,
+    zones: Annotated[str | None, Form()] = None,
+    worker=Depends(get_worker),
+    settings: Settings = Depends(get_settings),
+) -> ImageDetectionResult:
+    """Judge a single image the same way the video pipeline judges one frame of video: the same
+    shared detector (``worker.get_detector()``, loaded once), the same safety rule configuration,
+    and the same work-area/zone handling -- just without tracking or multi-frame incidents, since
+    there is only one frame to look at. Synchronous: an image is small enough not to need the job
+    queue video analysis uses, so the result comes back in the response instead of being polled
+    for."""
+    from pipeline.factory import PipelineOptions, build_pipeline  # heavy (torch via the tracker):
+    # only imported when analysis is enabled, same reasoning as elsewhere in this file
+
+    name = clean_name(file.filename)
+    extension = Path(name).suffix.lower()
+    if extension not in ALLOWED_IMAGE_EXTENSIONS:
+        raise HTTPException(status_code=415,
+                            detail=f"unsupported file type; use one of {', '.join(ALLOWED_IMAGE_EXTENSIONS)}")
+    camera = clean_camera(camera_id, Path(name).stem[:120] or "camera")
+    area_polygon, zone_list = parse_zones(work_area, zones)
+    work_area_zone = Zone.from_dict({"name": "work_area", "polygon": area_polygon}) if area_polygon else None
+
+    limit = settings.max_upload_mb * 1024 * 1024
+    frame = await read_image_upload(file, limit)
+
+    detector = worker.get_detector()
+    pipeline = build_pipeline(
+        detector, fps=1.0,  # nominal: there is one frame, so no timing in this image affects the result
+        options=PipelineOptions(
+            camera_id=camera, stride=1, memory_seconds=0,  # no prior frames for equipment memory to draw on
+            safety_config=worker.safety_config,
+            zones=tuple(Zone.from_dict(z) for z in zone_list), work_area=work_area_zone,
+            min_confidence=worker.min_confidence))
+    result = await run_in_threadpool(pipeline.process_frame, frame, 0, 0.0)
+
+    def box_out(box) -> BoxOut:
+        return BoxOut(x1=box.x1, y1=box.y1, x2=box.x2, y2=box.y2)
+
+    return ImageDetectionResult(
+        camera_id=camera, frame_width=frame.shape[1], frame_height=frame.shape[0],
+        detections=[DetectionOut(class_name=d.class_name, confidence=d.confidence, box=box_out(d.box))
+                    for d in result.detections],
+        people=[PersonStatus(person_index=s.person_index, box=box_out(s.person.box), helmet=s.helmet,
+                             vest=s.vest, is_operator=s.is_operator, reasons=list(s.reasons))
+                for s in result.statuses],
+        outside_work_area=[box_out(person.box) for person, _track_id in result.outside_persons],
+        violations=[ViolationOut(rule_id=e.rule_id, outcome=e.outcome, severity=e.severity,
+                                 person_index=e.person_index, details=e.details)
+                    for e in result.events],
+        timings_ms=result.timings_ms)
 
 
 def _job_or_404(jobs: JobStore, job_id: str) -> JobRecord:

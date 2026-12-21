@@ -116,6 +116,52 @@ class AnalysisPage(BaseModel):
     offset: int
 
 
+class BoxOut(BaseModel):
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+
+
+class DetectionOut(BaseModel):
+    class_name: str
+    confidence: float
+    box: BoxOut
+
+
+class PersonStatus(BaseModel):
+    """What was concluded about one person inside the work area (or every detected person, if no
+    work area was sent). ``helmet``/``vest`` are 'yes', 'no' or 'unknown' -- only 'no' can raise a
+    violation; 'unknown' means the evidence was too weak to judge either way, and ``reasons``
+    explains why."""
+
+    person_index: int
+    box: BoxOut
+    helmet: Literal["yes", "no", "unknown"]
+    vest: Literal["yes", "no", "unknown"]
+    is_operator: bool
+    reasons: list[str]
+
+
+class ViolationOut(BaseModel):
+    rule_id: str
+    outcome: Literal["violation", "uncertain"]
+    severity: Literal["low", "medium", "high"]
+    person_index: int
+    details: dict[str, Any]
+
+
+class ImageDetectionResult(BaseModel):
+    camera_id: str
+    frame_width: int
+    frame_height: int
+    detections: list[DetectionOut]
+    people: list[PersonStatus]
+    outside_work_area: list[BoxOut]
+    violations: list[ViolationOut]
+    timings_ms: dict[str, float]
+
+
 class ModelInfo(BaseModel):
     enabled: bool
     weights_name: str | None = None
