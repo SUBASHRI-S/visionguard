@@ -128,7 +128,7 @@ Other settings: `VG_PERSON_WEIGHTS` (default `yolo11s.pt`, downloaded on the fir
 - `GET`/`PUT /api/v1/cameras/{id}/zones` -- read or replace the work area and zones, validated the same way (and with the same `.from_dict` checks) as the video and image endpoints.
 - `GET`/`PUT /api/v1/cameras/{id}/rules` -- read or replace a `safety_config` override, validated with the exact `SafetyEngine.from_config` the server itself uses to build its rules, so a camera can never be saved with rules the app couldn't actually run. `null` clears the override back to the server's default.
 
-A registered camera is a convenience, not a requirement: `/api/v1/analyses` and `/api/v1/detect` still take `work_area`/`zones` directly on every request and behave identically whether or not a camera of that id is registered. Nothing yet reads a camera's saved zones or rules back into those endpoints automatically -- see `docs/ROADMAP.md`.
+A registered camera is a convenience, not a requirement: `/api/v1/analyses` and `/api/v1/detect` still take `work_area`/`zones` directly on every request, and a request with its own `work_area`/`zones` always wins -- a camera's saved zones only apply when the request supplies neither. A camera's saved rule override, if any, always applies (there is no per-request way to supply one directly); `null` on `/api/v1/cameras/{id}/rules` falls back to the server's own default safety configuration. An unregistered `camera_id` behaves exactly as if the registry didn't exist.
 
 ## Run the dashboard
 

@@ -10,7 +10,11 @@ Rules this file enforces (each has a test):
 * job ids are checked against a fixed pattern before they touch the file system;
 * analysis is optional: without model weights these endpoints answer 503 and say why;
 * a single image is judged by the exact same detector, safety rules and work-area/zone handling as
-  one frame of a video, so the two never disagree about what counts as a violation.
+  one frame of a video, so the two never disagree about what counts as a violation;
+* a request's own ``work_area``/``zones`` always win; only when it supplies neither does a
+  registered camera's saved zones apply, and a registered camera's saved rule override (if any)
+  always applies, since there is no per-request way to supply one directly (see
+  ``resolve_camera_overrides``).
 """
 from __future__ import annotations
 
@@ -26,10 +30,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
+from backend.api.cameras import get_cameras
 from backend.api.schemas import (
     AnalysisJob, AnalysisPage, BoxOut, DetectionOut, ImageDetectionResult, JobStatusName, ModelInfo,
     PersonStatus, ViolationOut)
 from backend.core.config import Settings
+from cameras.store import CameraNotFound, CameraStore
 from jobs.store import JobAlreadyFinished, JobNotFound, JobRecord, JobStore
 from safety.zones import Zone, ZoneError
 
@@ -79,7 +85,8 @@ def job_json(job: JobRecord, worker) -> AnalysisJob:
         id=job.id, original_name=job.original_name, camera_id=job.camera_id, status=job.status,
         progress=job.progress, frames_done=job.frames_done, frames_total=job.frames_total, error=job.error,
         options={**{k: job.options[k] for k in PUBLIC_OPTIONS if k in job.options},
-                 "zones": len(job.options.get("zones", [])), "work_area": bool(job.options.get("work_area"))},
+                 "zones": len(job.options.get("zones", [])), "work_area": bool(job.options.get("work_area")),
+                 "safety_config_override": bool(job.options.get("safety_config"))},
         summary=job.summary, cancel_requested=job.cancel_requested, created_at=job.created_at,
         started_at=job.started_at, finished_at=job.finished_at,
         incidents_url=f"/api/v1/incidents?run_id={job.id}",
@@ -103,6 +110,25 @@ def parse_zones(work_area: str | None, zones: str | None) -> tuple[list | None, 
     except (json.JSONDecodeError, ZoneError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"invalid zone data: {exc}") from None
     return area_polygon, zone_list
+
+
+def resolve_camera_overrides(
+    cameras: CameraStore, camera_id: str, area_polygon: list | None, zone_list: list[dict[str, Any]],
+) -> tuple[list | None, list[dict[str, Any]], dict[str, Any] | None]:
+    """A registered camera's saved zones apply only when the request didn't supply its own -- an
+    explicit ``work_area``/``zones`` on the request always wins, exactly as if no camera were
+    registered at all. A registered camera's saved rule override, if any, always applies, since
+    there is no per-request way to supply one directly; ``None`` means "use the server's default
+    safety configuration", the same as when no camera is registered. A ``camera_id`` that isn't a
+    registered camera (the common case -- registering a camera is optional) behaves exactly as
+    before this existed."""
+    try:
+        camera = cameras.get(camera_id)
+    except CameraNotFound:
+        return area_polygon, zone_list, None
+    if area_polygon is None and not zone_list:
+        area_polygon, zone_list = camera.work_area, camera.zones
+    return area_polygon, zone_list, camera.safety_config
 
 
 def save_upload(source, target: Path, limit_bytes: int) -> int:
@@ -151,6 +177,7 @@ async def create_analysis(
     worker=Depends(get_worker),
     jobs: JobStore = Depends(get_jobs),
     settings: Settings = Depends(get_settings),
+    cameras: CameraStore = Depends(get_cameras),
 ) -> AnalysisJob:
     limit = settings.max_upload_mb * 1024 * 1024
     declared = request.headers.get("content-length")
@@ -162,6 +189,7 @@ async def create_analysis(
         raise HTTPException(status_code=415, detail=f"unsupported file type; use one of {', '.join(ALLOWED_EXTENSIONS)}")
     camera = clean_camera(camera_id, Path(name).stem[:120] or "camera")
     area_polygon, zone_list = parse_zones(work_area, zones)
+    area_polygon, zone_list, safety_config = resolve_camera_overrides(cameras, camera, area_polygon, zone_list)
 
     job_id = uuid.uuid4().hex[:12]
     folder = worker.upload_dir(job_id)
@@ -176,7 +204,7 @@ async def create_analysis(
             "open_after_seconds": open_after_seconds, "close_after_seconds": close_after_seconds,
             "memory_seconds": memory_seconds,
             "work_area": ({"name": "work_area", "polygon": area_polygon} if area_polygon else None),
-            "zones": zone_list})
+            "zones": zone_list, "safety_config": safety_config})
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)  # a refused upload leaves nothing on disk
         raise
@@ -210,6 +238,7 @@ async def detect_image(
     zones: Annotated[str | None, Form()] = None,
     worker=Depends(get_worker),
     settings: Settings = Depends(get_settings),
+    cameras: CameraStore = Depends(get_cameras),
 ) -> ImageDetectionResult:
     """Judge a single image the same way the video pipeline judges one frame of video: the same
     shared detector (``worker.get_detector()``, loaded once), the same safety rule configuration,
@@ -227,6 +256,7 @@ async def detect_image(
                             detail=f"unsupported file type; use one of {', '.join(ALLOWED_IMAGE_EXTENSIONS)}")
     camera = clean_camera(camera_id, Path(name).stem[:120] or "camera")
     area_polygon, zone_list = parse_zones(work_area, zones)
+    area_polygon, zone_list, safety_config = resolve_camera_overrides(cameras, camera, area_polygon, zone_list)
     work_area_zone = Zone.from_dict({"name": "work_area", "polygon": area_polygon}) if area_polygon else None
 
     limit = settings.max_upload_mb * 1024 * 1024
@@ -237,7 +267,7 @@ async def detect_image(
         detector, fps=1.0,  # nominal: there is one frame, so no timing in this image affects the result
         options=PipelineOptions(
             camera_id=camera, stride=1, memory_seconds=0,  # no prior frames for equipment memory to draw on
-            safety_config=worker.safety_config,
+            safety_config=safety_config if safety_config is not None else worker.safety_config,
             zones=tuple(Zone.from_dict(z) for z in zone_list), work_area=work_area_zone,
             min_confidence=worker.min_confidence))
     result = await run_in_threadpool(pipeline.process_frame, frame, 0, 0.0)

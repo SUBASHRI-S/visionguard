@@ -188,13 +188,19 @@ class AnalysisWorker:
             if not 0 < fps <= 240:
                 raise VideoError("unusable frame rate")
             work_area = zone_from_option(opts["work_area"]) if opts.get("work_area") else None
+            # A camera registered with its own rule override (resolved once, at job-creation time, in
+            # backend/api/analyses.py) uses that instead of the server's own default; opts.get(...) is
+            # None both when no camera is registered and for jobs created before this existed, so either
+            # way this falls back to exactly the old, single server-wide safety_config.
+            job_safety_config = opts.get("safety_config")
+            effective_safety_config = job_safety_config if job_safety_config is not None else self.safety_config
             pipeline = build_pipeline(
                 detector, fps=fps,
                 options=PipelineOptions(
                     camera_id=job.camera_id, stride=opts.get("stride", 1),
                     open_after_seconds=opts.get("open_after_seconds", 3.0),
                     close_after_seconds=opts.get("close_after_seconds", 2.0),
-                    memory_seconds=opts.get("memory_seconds", 5.0), safety_config=self.safety_config,
+                    memory_seconds=opts.get("memory_seconds", 5.0), safety_config=effective_safety_config,
                     zones=tuple(zone_from_option(z) for z in opts.get("zones", [])), work_area=work_area,
                     min_confidence=self.min_confidence))
 
@@ -209,7 +215,7 @@ class AnalysisWorker:
                 max_seconds=opts.get("max_seconds"), write_video=self.write_video,
                 run_info={
                     **self.run_info, "original_name": job.original_name,
-                    "safety_config": self.safety_config or "defaults",
+                    "safety_config": effective_safety_config or "defaults",
                     "tracker_config": {**pipeline.tracker.config.__dict__, "buffer_frames": pipeline.tracker.buffer_frames},
                     "temporal_config": pipeline.incidents.config.__dict__ if hasattr(pipeline.incidents, "config") else "n/a",
                     "memory_seconds": opts.get("memory_seconds", 5.0),

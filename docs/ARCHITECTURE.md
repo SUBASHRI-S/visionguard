@@ -191,9 +191,11 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
   `safety_config_json` holds exactly the shape `SafetyEngine.from_config` validates (`enabled_rules`, `ppe`,
   `zone`, `proximity` — the same as `experiments/safety/chosen.yaml`); `null` means "use the server's default
   safety configuration for this camera", not "no rules". A camera is a convenience, not a requirement: the
-  video and image analysis endpoints still accept `work_area`/`zones` directly on every request and work
-  identically whether or not a camera of that id is registered — nothing yet reads a camera's saved zones or
-  rules back into those endpoints automatically (see `docs/ROADMAP.md`)
+  video and image analysis endpoints still accept `work_area`/`zones` directly on every request, and a
+  request's own values always win — a camera's saved zones apply only when the request supplies neither.
+  A camera's saved rule override, if any, always applies, since there is no per-request way to supply one
+  directly. An unregistered `camera_id` behaves exactly as if the registry didn't exist (`resolve_camera_overrides`
+  in `backend/api/analyses.py`)
 - `incidents` (id, camera_id, rule_id, track_id, status, opened_at, closed_at, severity)
 - `incident_evidence` (id, incident_id, path, kind)
 - `incident_events` (id, incident_id, from_status, to_status, note, at)
@@ -215,8 +217,8 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
 | GET | `/api/v1/model` | Weights fingerprint, size, limits (built; the `/models` registry below is not) |
 | WS | `/api/v1/ws/camera/{camera_id}` | Frames in; detections, tracks, incidents out (not built) |
 | GET/POST, PATCH/DELETE | `/api/v1/cameras`, `/api/v1/cameras/{id}` | Camera registry (built) |
-| GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration (built; not yet read by the analysis endpoints) |
-| GET/PUT | `/api/v1/cameras/{id}/rules` | Rule overrides (built; not yet read by the analysis endpoints) |
+| GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration (built; read by `/api/v1/analyses` and `/api/v1/detect` as a fallback when a request supplies none) |
+| GET/PUT | `/api/v1/cameras/{id}/rules` | Rule overrides (built; always applied by `/api/v1/analyses` and `/api/v1/detect` for a registered camera) |
 | GET | `/api/v1/incidents` | Filter by camera, rule, status, date |
 | GET | `/api/v1/incidents/{id}` | Detail with evidence |
 | PATCH | `/api/v1/incidents/{id}` | Change status or mark false positive |

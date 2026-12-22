@@ -1,6 +1,6 @@
 # VisionGuard roadmap
 
-Last updated 2026-12-21. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
+Last updated 2026-12-22. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
 
 ## Done
 
@@ -165,11 +165,30 @@ test split, and only the replay gate on real video told them apart.
   `rule_configs`) first sketched in `docs/ARCHITECTURE.md` -- a camera's zones and rule overrides
   are always read and written as one unit, never queried by their contents, so three normalised
   tables would only add joins with nothing to query them by (see `docs/ARCHITECTURE.md` section 9).
-  **Still open:** a registered camera is a convenience only -- `/api/v1/analyses` and `/api/v1/detect`
-  still take `work_area`/`zones` directly on every request and work identically whether or not a
-  camera of that id is registered; nothing yet reads a camera's saved zones or rules back into
-  those endpoints automatically. That wiring, plus a dashboard page to manage cameras, is future
-  work, not done here.
+  At the time this was delivered, nothing yet read a camera's saved zones or rules back into the
+  analysis endpoints automatically -- see the next entry, which closes that gap.
+
+## Done this week (2026-12-22)
+
+- **The camera registry now actually affects analysis**, closing the gap the previous entry left
+  open. `resolve_camera_overrides()` in `backend/api/analyses.py` is the one place both
+  `/api/v1/analyses` (video) and `/api/v1/detect` (image) ask "does this camera have saved zones or
+  a rule override?" -- a request's own `work_area`/`zones` always win (a camera's saved ones apply
+  only when the request supplies neither); a camera's saved rule override, if any, always applies,
+  since there is no per-request way to supply one directly; an unregistered `camera_id` (still the
+  common case -- registering a camera remains optional) behaves exactly as before this existed. For
+  a video job, the resolved values are captured once at job-creation time into `job.options`
+  (`jobs/worker.py` then prefers that over the server-wide default, falling back to it for jobs
+  created before this existed, so nothing already queued or already run changes behaviour
+  retroactively) -- not re-read from the registry while the job runs, so changing a camera's rules
+  mid-job cannot change what an in-flight job judges. 8 new tests
+  (`tests/test_camera_overrides.py`) check this behaviourally through the real `SafetyEngine` and
+  real zone geometry, not a mock: a camera's saved work area actually hides a person outside it; a
+  request's own work area actually overrides a camera's saved one; a camera's rule override
+  actually removes a violation that fires without it, for both the image endpoint and an
+  end-to-end video job (through to the incidents the job records); an unregistered camera changes
+  nothing. **Still open:** no dashboard page yet to manage any of this through a browser (see item
+  7 below).
 
 ## Not done yet, in the order I would do it
 
@@ -183,11 +202,11 @@ test split, and only the replay gate on real video told them apart.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
-   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection, and
-   the camera/zone/rule registry (see "Done this week" above). Still to do: having the video/image endpoints read
-   a camera's saved zones and rule overrides automatically when a request doesn't supply its own (see the registry
-   entry above), live updates (WebSocket), running migrations automatically as part of the Docker image's
-   start-up, a rate-limit store shared across replicas if this is ever run as more than one process.
+   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection, the
+   camera/zone/rule registry, and having the video/image endpoints actually use a registered camera's saved zones
+   and rule overrides (see "Done this week" above). Still to do: live updates (WebSocket), running migrations
+   automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if this is
+   ever run as more than one process.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
    a login screen.
