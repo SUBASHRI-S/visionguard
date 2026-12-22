@@ -14,6 +14,7 @@ from backend import __version__
 from backend.api.routes import api, public
 from backend.core.config import Settings, SettingsError
 from backend.core.ratelimit import RateLimiter
+from cameras.store import CameraStore
 from incidents.store import IncidentStore
 from jobs.store import JobStore
 
@@ -54,6 +55,8 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
     store.create_schema()          # idempotent; done here so a bare TestClient(app) works too
     jobs = JobStore(store.engine)
     jobs.create_schema()
+    cameras = CameraStore(store.engine)
+    cameras.create_schema()
 
     worker = None
     if settings.analysis_enabled or detector_factory is not None:
@@ -81,12 +84,14 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
     app.state.settings = settings
     app.state.store = store
     app.state.jobs = jobs
+    app.state.cameras = cameras
     app.state.worker = worker
     # A fresh limiter per app/process -- never a module-level instance -- so one test's (or one
     # worker's) login attempts can't throttle another's, the same isolation mistake already fixed
     # once this week for python-dotenv and os.environ.
     app.state.login_limiter = RateLimiter(settings.login_rate_limit, settings.login_rate_limit_window_seconds)
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH", "POST"],
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                       allow_methods=["GET", "PATCH", "POST", "PUT", "DELETE"],
                        allow_headers=["Authorization", "Content-Type"])
     app.include_router(public)
     app.include_router(api)

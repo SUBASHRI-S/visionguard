@@ -35,8 +35,8 @@ VisionGuard watches workplace camera feeds, detects people, helmets, vests and v
 | Incident temporal logic (`incidents/temporal.py`, 31 tests, deliberate-bug checks): opens after N violating frames, closes after M clear frames or track loss, uncertain frames hold state | Done on fabricated event streams. **N, M and the timeouts are untuned placeholders** |
 | Tracker adapter (`trackers/person_tracker.py`, 26 tests, deliberate-bug checks): ByteTrack behind our own types, validated config, person-index to track-id map | Done on fabricated motion (moving people, gaps, newcomers, ID reuse, end-to-end into the incident logic). **Not yet measured on real video: ID switches and the `track_buffer` value are untested.** A new person is confirmed one frame late by design |
 | Video pipeline (`pipeline/`, `scripts/run_video.py`, 24 tests, deliberate-bug checks): detector wrapper at the trained image size, tracker, safety engine and incident logic per frame; writes annotated video, incident log, evidence frames, per-frame CSV, summary and report | Done and tested with a scripted detector and synthetic video. Equipment memory (`incidents/memory.py`, 30 tests with the video-pipeline ones) and timing in seconds (`TemporalConfig.from_seconds`) added after the first compliant clip produced vest false alarms; both are untuned choices. Smoke-tested on two real clips with a generic COCO person detector (wiring only: it has no helmet/vest classes). **Not yet run with the trained model on real clips.** `pipeline/detector.py` is separate from the older `inference/detector.py`; they are to be reconciled when the API is built |
-| Incident persistence (`incidents/store.py`, 52 tests, deliberate-bug checks): SQLAlchemy store with incidents, status history and evidence rows; safe to record the same transition twice; connected to the video runner (`--db`) | Done on SQLite and PostgreSQL. SQLite still uses `create_all()` (dev/tests); PostgreSQL is set up through Alembic migrations (`migrations/`, `tests/test_migrations.py` checks the two stay in sync — see `docs/ROADMAP.md`). Cameras, zones, rule configs, and alert tables are not built |
-| API (`backend/`, tests across `tests/test_api.py`/`test_auth.py`/`test_ratelimit.py`, also run against a real uvicorn server): `/health`, `GET /api/v1/incidents` (filters, paging), `GET /api/v1/incidents/{id}`, `PATCH /api/v1/incidents/{id}` (review status), `GET /api/v1/incidents/{id}/evidence/{kind}`, `GET /api/v1/stats`; admin login (JWT bearer token, rate-limited), CORS allow-list, evidence confined to one folder | Done for incidents. Video analysis jobs were added later (D20): upload, progress, cancel, annotated video, model info. Not built: image detection endpoint, cameras/zones/rules/models/experiments endpoints, WebSocket, per-reviewer accounts (the reviewer name is still sent in the request body; there is one shared admin login, not per-user) |
+| Incident persistence (`incidents/store.py`, 52 tests, deliberate-bug checks): SQLAlchemy store with incidents, status history and evidence rows; safe to record the same transition twice; connected to the video runner (`--db`) | Done on SQLite and PostgreSQL. SQLite still uses `create_all()` (dev/tests); PostgreSQL is set up through Alembic migrations (`migrations/`, `tests/test_migrations.py` checks the two stay in sync — see `docs/ROADMAP.md`). The camera registry (`cameras/store.py`) is built the same way; alert tables are not built |
+| API (`backend/`, tests across `tests/test_api.py`/`test_auth.py`/`test_ratelimit.py`/`test_detect_image.py`/`test_cameras.py`, also run against a real uvicorn server): `/health`, `GET /api/v1/incidents` (filters, paging), `GET /api/v1/incidents/{id}`, `PATCH /api/v1/incidents/{id}` (review status), `GET /api/v1/incidents/{id}/evidence/{kind}`, `GET /api/v1/stats`; admin login (JWT bearer token, rate-limited), CORS allow-list, evidence confined to one folder | Done for incidents. Video analysis jobs were added later (D20): upload, progress, cancel, annotated video, model info. Also done: single-image detection (`POST /api/v1/detect`, judged by the same pipeline as one video frame) and the camera/zone/rule registry (`/api/v1/cameras`, see section 9). Not built: a `/models`/`/experiments` registry, WebSocket live updates, per-reviewer accounts (the reviewer name is still sent in the request body; there is one shared admin login, not per-user) |
 | Alerts | Not started. `lap` 0.5.14 installs on the dev machine (Python 3.14) |
 | Dashboard (`frontend/`: React 19, Vite, TypeScript, 63 Vitest tests, plus a pytest check that its status table matches the store's rules): review queue with filters and paging, incident page with a duration bar, saved pictures, status history and review actions, summary page, connection settings, and an **Analyse page** (upload with progress, timing settings, job list with live progress and cancel, violations of the selected video, annotated video download) | Done for incidents, stats and analysis; checked in a headless browser against a real API (stand-in detector): upload, progress, result, download, and no sideways scroll at 320, 390 and 768 px. Not built: live video view, zone drawing, cameras/rules pages, authentication beyond the shared key, mobile layout beyond a basic single column. Not tested with real incident data from the trained model |
 | Docker and CI (`Dockerfile.api`, `Dockerfile.web`, `docker-compose.yml`, `.github/workflows/ci.yml`, `requirements-ci.txt`) | Done. CI run #1 on GitHub passed all three jobs (Python tests, dashboard, Docker image build), so the images do build. I have not yet read the Python job's test count in the log, and I have not run `docker compose up` myself (no Docker daemon in my environment). CI uses Python 3.13 while local development uses 3.14, so a version-specific problem could show only on one. No model weights or video processing in containers yet; no deployment, image publishing or CD |
@@ -183,9 +183,17 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
 
 ## 9. Database schema
 
-- `cameras` (id, name, source, enabled, config_json)
-- `zones` (id, camera_id, name, polygon_json, rule_ids)
-- `rule_configs` (id, camera_id, rule_id, params_json, enabled)
+- `cameras` (id, name, enabled, work_area_json, zones_json, safety_config_json, created_at, updated_at) — built
+  as one table, not the three (`cameras`/`zones`/`rule_configs`) first sketched here: a camera's zones and its
+  safety-rule overrides are always read and written as one unit by `backend/api/cameras.py` (never queried by
+  their contents), and `SafetyEngine.from_config` already expects `ppe`/`zone`/`proximity` thresholds as one
+  mapping, not one row per rule, so three normalised tables would only add joins with nothing to query them by.
+  `safety_config_json` holds exactly the shape `SafetyEngine.from_config` validates (`enabled_rules`, `ppe`,
+  `zone`, `proximity` — the same as `experiments/safety/chosen.yaml`); `null` means "use the server's default
+  safety configuration for this camera", not "no rules". A camera is a convenience, not a requirement: the
+  video and image analysis endpoints still accept `work_area`/`zones` directly on every request and work
+  identically whether or not a camera of that id is registered — nothing yet reads a camera's saved zones or
+  rules back into those endpoints automatically (see `docs/ROADMAP.md`)
 - `incidents` (id, camera_id, rule_id, track_id, status, opened_at, closed_at, severity)
 - `incident_evidence` (id, incident_id, path, kind)
 - `incident_events` (id, incident_id, from_status, to_status, note, at)
@@ -199,16 +207,16 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness and active model |
-| POST | `/api/v1/detect/image` | Image detection |
+| POST | `/api/v1/detect` | Single-image detection, judged by the same pipeline as one video frame (built) |
 | POST | `/api/v1/analyses` | Upload a video, create an analysis job (built, D20) |
 | GET | `/api/v1/analyses`, `/api/v1/analyses/{id}` | List jobs, job status and progress (built) |
 | POST | `/api/v1/analyses/{id}/cancel` | Stop a job (built) |
 | GET | `/api/v1/analyses/{id}/video` | Annotated video of a finished job (built) |
 | GET | `/api/v1/model` | Weights fingerprint, size, limits (built; the `/models` registry below is not) |
-| WS | `/api/v1/ws/camera/{camera_id}` | Frames in; detections, tracks, incidents out |
-| GET/POST | `/api/v1/cameras` | Camera registry |
-| GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration |
-| GET/PUT | `/api/v1/cameras/{id}/rules` | Rule thresholds |
+| WS | `/api/v1/ws/camera/{camera_id}` | Frames in; detections, tracks, incidents out (not built) |
+| GET/POST, PATCH/DELETE | `/api/v1/cameras`, `/api/v1/cameras/{id}` | Camera registry (built) |
+| GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration (built; not yet read by the analysis endpoints) |
+| GET/PUT | `/api/v1/cameras/{id}/rules` | Rule overrides (built; not yet read by the analysis endpoints) |
 | GET | `/api/v1/incidents` | Filter by camera, rule, status, date |
 | GET | `/api/v1/incidents/{id}` | Detail with evidence |
 | PATCH | `/api/v1/incidents/{id}` | Change status or mark false positive |

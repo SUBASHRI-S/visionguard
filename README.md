@@ -117,6 +117,19 @@ Other settings: `VG_PERSON_WEIGHTS` (default `yolo11s.pt`, downloaded on the fir
 
 `POST /api/v1/detect` takes one image (`.jpg .jpeg .png`) and returns the result straight away, in the same request -- there is only one frame to look at, so unlike video analysis there is no job to poll. It needs `VG_WEIGHTS` set, the same as video analysis, and answers 503 without it. It accepts the same optional form fields as video analysis that make sense for a single frame -- `camera_id`, `work_area`, `zones` -- and is judged by the exact same detector, safety-rule configuration and work-area/zone handling as one frame of video, so the two can never disagree about what counts as a violation. The response lists every detection, a per-person helmet/vest/operator judgement, anyone outside the work area, and any violations raised.
 
+### Camera registry
+
+`/api/v1/cameras` saves a camera's work area, zones and safety-rule overrides once, in a small database table, instead of resending them on every video or image request:
+
+- `POST /api/v1/cameras {"id": "dock_1", "name": "Loading dock 1"}` -- `id` is a URL-safe slug (letters, digits, `_`, `-`), unique, and used everywhere else a camera is referenced.
+- `GET /api/v1/cameras`, `GET /api/v1/cameras/{id}` -- list or fetch one.
+- `PATCH /api/v1/cameras/{id}` -- rename, or enable/disable.
+- `DELETE /api/v1/cameras/{id}`.
+- `GET`/`PUT /api/v1/cameras/{id}/zones` -- read or replace the work area and zones, validated the same way (and with the same `.from_dict` checks) as the video and image endpoints.
+- `GET`/`PUT /api/v1/cameras/{id}/rules` -- read or replace a `safety_config` override, validated with the exact `SafetyEngine.from_config` the server itself uses to build its rules, so a camera can never be saved with rules the app couldn't actually run. `null` clears the override back to the server's default.
+
+A registered camera is a convenience, not a requirement: `/api/v1/analyses` and `/api/v1/detect` still take `work_area`/`zones` directly on every request and behave identically whether or not a camera of that id is registered. Nothing yet reads a camera's saved zones or rules back into those endpoints automatically -- see `docs/ROADMAP.md`.
+
 ## Run the dashboard
 
 Needs Node 20.19+ or 22.12+. With the API running (previous section), in a second terminal:

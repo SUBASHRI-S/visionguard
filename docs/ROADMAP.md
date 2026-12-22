@@ -1,6 +1,6 @@
 # VisionGuard roadmap
 
-Last updated 2026-12-05. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
+Last updated 2026-12-21. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
 
 ## Done
 
@@ -144,12 +144,32 @@ test split, and only the replay gate on real video told them apart.
   (`tests/test_detect_image.py`) cover a found violation, an empty scene, explicit vs. derived
   `camera_id`, rejected file types and unreadable/empty/oversized uploads, work-area inclusion and
   exclusion, bad zone data, the 503-when-disabled case, the shared-detector-instance behaviour, and
-  the auth requirement. **Not done:** cameras / zones / rules endpoints and WebSocket live updates
-  remain (see item 6 below); no real-model smoke test was added to the permanent suite, since the
+  the auth requirement. No real-model smoke test was added to the permanent suite, since the
   existing test suite has no precedent for one either -- every `YoloDetector`/`yolo11s.pt` reference
   elsewhere tests either a config default or a validation error raised before any model is loaded,
   never real inference, and adding one here would need the real trained weights bundled or
   downloaded in CI to mean anything.
+
+- **Camera / zone / rule registry.** `cameras/store.py` adds a `cameras` table (its own SQLAlchemy
+  `DeclarativeBase`, same pattern as `incidents/store.py` and `jobs/store.py`, migrated through
+  Alembic the same way -- `migrations/versions/0002_cameras.py`) so a camera's work area, zones and
+  safety-rule overrides can be saved once instead of resent on every video or image request.
+  `backend/api/cameras.py` exposes `GET/POST /api/v1/cameras`, `GET/PATCH/DELETE
+  /api/v1/cameras/{id}`, and `GET/PUT /api/v1/cameras/{id}/zones` and `/rules`. Zones are validated
+  with the same `Zone.from_dict` the video/image endpoints already use, and a `safety_config`
+  override is validated with the same `SafetyEngine.from_config` the server itself uses to build
+  its rules -- a camera can never be saved with data either endpoint would actually reject. 30 new
+  API tests plus 15 store-level unit tests. **Deliberate simplification, recorded here rather than
+  silently departing from the original design sketch:** this is one `cameras` table with JSON
+  columns for zones and the rule override, not the three separate tables (`cameras`, `zones`,
+  `rule_configs`) first sketched in `docs/ARCHITECTURE.md` -- a camera's zones and rule overrides
+  are always read and written as one unit, never queried by their contents, so three normalised
+  tables would only add joins with nothing to query them by (see `docs/ARCHITECTURE.md` section 9).
+  **Still open:** a registered camera is a convenience only -- `/api/v1/analyses` and `/api/v1/detect`
+  still take `work_area`/`zones` directly on every request and work identically whether or not a
+  camera of that id is registered; nothing yet reads a camera's saved zones or rules back into
+  those endpoints automatically. That wiring, plus a dashboard page to manage cameras, is future
+  work, not done here.
 
 ## Not done yet, in the order I would do it
 
@@ -163,10 +183,11 @@ test split, and only the replay gate on real video told them apart.
 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
-   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection
-   (see "Done this week" above). Still to do: cameras / zones / rules endpoints, live updates (WebSocket), running
-   migrations automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if
-   this is ever run as more than one process.
+   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection, and
+   the camera/zone/rule registry (see "Done this week" above). Still to do: having the video/image endpoints read
+   a camera's saved zones and rule overrides automatically when a request doesn't supply its own (see the registry
+   entry above), live updates (WebSocket), running migrations automatically as part of the Docker image's
+   start-up, a rate-limit store shared across replicas if this is ever run as more than one process.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
    a login screen.

@@ -174,3 +174,52 @@ class ModelInfo(BaseModel):
     max_upload_mb: int | None = None
     max_video_seconds: float | None = None
     allowed_extensions: list[str] | None = None
+
+
+CameraId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$")]
+
+
+class CameraIn(BaseModel):
+    """A new camera. ``id`` is the stable identifier used in URLs and in ``camera_id`` on video and
+    image uploads -- letters, digits, ``_`` and ``-`` only, so it is always safe in a path."""
+
+    id: CameraId
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    enabled: bool = True
+
+
+class CameraUpdate(BaseModel):
+    """``None`` (the default) leaves a field unchanged; there is no way to unset ``name`` -- a
+    camera always has one."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    enabled: bool | None = None
+
+
+class CameraOut(BaseModel):
+    id: str
+    name: str
+    enabled: bool
+    work_area: list[list[float]] | None
+    zones: list[dict[str, Any]]
+    safety_config: dict[str, Any] | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ZonesIn(BaseModel):
+    """The same shape ``work_area``/``zones`` take on the video and image endpoints, just as real
+    JSON instead of form-encoded strings. ``work_area`` is a single polygon (or ``null`` for none);
+    ``zones`` is a list of ``{"name": ..., "polygon": [[x, y], ...]}``, each validated the same way
+    before anything is saved -- see ``backend/api/cameras.py``."""
+
+    work_area: list[list[float]] | None = None
+    zones: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RulesIn(BaseModel):
+    """``safety_config`` is the same mapping ``SafetyEngine.from_config`` validates elsewhere
+    (``enabled_rules``, ``ppe``, ``zone``, ``proximity``) -- ``null`` clears the camera's override
+    and falls back to the server's own default safety configuration."""
+
+    safety_config: dict[str, Any] | None = None

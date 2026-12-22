@@ -1,0 +1,1014 @@
+diff --git a/Dockerfile.api b/Dockerfile.api
+index d9fe11e..a0fcc28 100644
+--- a/Dockerfile.api
++++ b/Dockerfile.api
+@@ -11,6 +11,9 @@ COPY backend ./backend
+ COPY incidents ./incidents
+ COPY safety ./safety
+ COPY jobs ./jobs
++COPY cameras ./cameras
++COPY migrations ./migrations
++COPY alembic.ini .
+ 
+ RUN useradd --create-home --uid 10001 vg && mkdir -p /app/outputs && chown vg /app/outputs
+ USER vg
+diff --git a/README.md b/README.md
+index 5648f43..d856ea0 100644
+--- a/README.md
++++ b/README.md
+@@ -117,6 +117,19 @@ Other settings: `VG_PERSON_WEIGHTS` (default `yolo11s.pt`, downloaded on the fir
+ 
+ `POST /api/v1/detect` takes one image (`.jpg .jpeg .png`) and returns the result straight away, in the same request -- there is only one frame to look at, so unlike video analysis there is no job to poll. It needs `VG_WEIGHTS` set, the same as video analysis, and answers 503 without it. It accepts the same optional form fields as video analysis that make sense for a single frame -- `camera_id`, `work_area`, `zones` -- and is judged by the exact same detector, safety-rule configuration and work-area/zone handling as one frame of video, so the two can never disagree about what counts as a violation. The response lists every detection, a per-person helmet/vest/operator judgement, anyone outside the work area, and any violations raised.
+ 
++### Camera registry
++
++`/api/v1/cameras` saves a camera's work area, zones and safety-rule overrides once, in a small database table, instead of resending them on every video or image request:
++
++- `POST /api/v1/cameras {"id": "dock_1", "name": "Loading dock 1"}` -- `id` is a URL-safe slug (letters, digits, `_`, `-`), unique, and used everywhere else a camera is referenced.
++- `GET /api/v1/cameras`, `GET /api/v1/cameras/{id}` -- list or fetch one.
++- `PATCH /api/v1/cameras/{id}` -- rename, or enable/disable.
++- `DELETE /api/v1/cameras/{id}`.
++- `GET`/`PUT /api/v1/cameras/{id}/zones` -- read or replace the work area and zones, validated the same way (and with the same `.from_dict` checks) as the video and image endpoints.
++- `GET`/`PUT /api/v1/cameras/{id}/rules` -- read or replace a `safety_config` override, validated with the exact `SafetyEngine.from_config` the server itself uses to build its rules, so a camera can never be saved with rules the app couldn't actually run. `null` clears the override back to the server's default.
++
++A registered camera is a convenience, not a requirement: `/api/v1/analyses` and `/api/v1/detect` still take `work_area`/`zones` directly on every request and behave identically whether or not a camera of that id is registered. Nothing yet reads a camera's saved zones or rules back into those endpoints automatically -- see `docs/ROADMAP.md`.
++
+ ## Run the dashboard
+ 
+ Needs Node 20.19+ or 22.12+. With the API running (previous section), in a second terminal:
+diff --git a/backend/api/cameras.py b/backend/api/cameras.py
+new file mode 100644
+index 0000000..b78501c
+--- /dev/null
++++ b/backend/api/cameras.py
+@@ -0,0 +1,142 @@
++"""The camera registry: a place to save a camera's work area, zones and safety-rule overrides once,
++instead of resending them on every video or image upload (see ``cameras/store.py`` for why this is
++optional, not required, for those endpoints to work).
++
++Rules this file enforces (each has a test):
++* a camera id is a URL-safe slug (checked by the request schema itself, ``CameraIn.id``);
++* creating a camera with an id already in use is refused, not silently overwritten;
++* zones and a work area are validated exactly as the video/image endpoints validate them
++  (``safety.zones.Zone``), so a camera can never be saved with data those endpoints would reject;
++* a safety-rule override is validated with the same ``SafetyEngine.from_config`` the app itself
++  uses to build its rules, so a camera can never be saved with rules the app could not actually run;
++* every route requires auth, the same as the rest of the API (mounted under ``api``, not ``public``).
++"""
++from __future__ import annotations
++
++from typing import Annotated, Any
++
++from fastapi import APIRouter, Depends, HTTPException, Request
++
++from backend.api.schemas import CameraIn, CameraOut, CameraUpdate, RulesIn, ZonesIn
++from cameras.store import CameraAlreadyExists, CameraNotFound, CameraRecord, CameraStore
++from safety.config import SafetyConfigError
++from safety.engine import SafetyEngine
++from safety.zones import Zone, ZoneError
++
++MAX_ZONES = 20
++
++router = APIRouter(prefix="/cameras", tags=["cameras"])
++
++
++def get_cameras(request: Request) -> CameraStore:
++    return request.app.state.cameras
++
++
++def camera_out(record: CameraRecord) -> CameraOut:
++    return CameraOut(
++        id=record.id, name=record.name, enabled=record.enabled, work_area=record.work_area,
++        zones=record.zones, safety_config=record.safety_config,
++        created_at=record.created_at, updated_at=record.updated_at)
++
++
++def validate_zones(work_area: list | None, zones: list[dict[str, Any]]) -> None:
++    """Raises 422 with a readable reason; never a stack trace. Mirrors
++    ``backend.api.analyses.parse_zones``, minus the JSON-string parsing step those form fields need
++    and this JSON body does not."""
++    try:
++        if work_area is not None:
++            Zone.from_dict({"name": "work_area", "polygon": work_area})
++        if len(zones) > MAX_ZONES:
++            raise ZoneError(f"zones must be a list of at most {MAX_ZONES} zones")
++        for z in zones:
++            Zone.from_dict(z)
++    except (ZoneError, TypeError, ValueError) as exc:
++        raise HTTPException(status_code=422, detail=f"invalid zone data: {exc}") from None
++
++
++def validate_safety_config(safety_config: dict[str, Any] | None) -> None:
++    """Raises 422 with a readable reason; never a stack trace."""
++    if safety_config is None:
++        return
++    try:
++        SafetyEngine.from_config(safety_config)
++    except SafetyConfigError as exc:
++        raise HTTPException(status_code=422, detail=f"invalid safety configuration: {exc}") from None
++
++
++@router.post("", response_model=CameraOut, status_code=201)
++def create_camera(body: CameraIn, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
++    try:
++        record = cameras.create(body.id, name=body.name, enabled=body.enabled)
++    except CameraAlreadyExists:
++        raise HTTPException(status_code=409, detail=f"camera '{body.id}' already exists") from None
++    return camera_out(record)
++
++
++@router.get("", response_model=list[CameraOut])
++def list_cameras(cameras: Annotated[CameraStore, Depends(get_cameras)]) -> list[CameraOut]:
++    return [camera_out(c) for c in cameras.list()]
++
++
++@router.get("/{camera_id}", response_model=CameraOut)
++def get_camera(camera_id: str, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
++    try:
++        return camera_out(cameras.get(camera_id))
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++
++
++@router.patch("/{camera_id}", response_model=CameraOut)
++def update_camera(camera_id: str, body: CameraUpdate,
++                  cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
++    try:
++        record = cameras.update(camera_id, name=body.name, enabled=body.enabled)
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++    return camera_out(record)
++
++
++@router.delete("/{camera_id}", status_code=204)
++def delete_camera(camera_id: str, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> None:
++    try:
++        cameras.delete(camera_id)
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++
++
++@router.get("/{camera_id}/zones", response_model=ZonesIn)
++def get_zones(camera_id: str, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> ZonesIn:
++    try:
++        record = cameras.get(camera_id)
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++    return ZonesIn(work_area=record.work_area, zones=record.zones)
++
++
++@router.put("/{camera_id}/zones", response_model=ZonesIn)
++def set_zones(camera_id: str, body: ZonesIn, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> ZonesIn:
++    validate_zones(body.work_area, body.zones)
++    try:
++        record = cameras.set_zones(camera_id, work_area=body.work_area, zones=body.zones)
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++    return ZonesIn(work_area=record.work_area, zones=record.zones)
++
++
++@router.get("/{camera_id}/rules", response_model=RulesIn)
++def get_rules(camera_id: str, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> RulesIn:
++    try:
++        record = cameras.get(camera_id)
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++    return RulesIn(safety_config=record.safety_config)
++
++
++@router.put("/{camera_id}/rules", response_model=RulesIn)
++def set_rules(camera_id: str, body: RulesIn, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> RulesIn:
++    validate_safety_config(body.safety_config)
++    try:
++        record = cameras.set_rules(camera_id, safety_config=body.safety_config)
++    except CameraNotFound:
++        raise HTTPException(status_code=404, detail="camera not found") from None
++    return RulesIn(safety_config=record.safety_config)
+diff --git a/backend/api/routes.py b/backend/api/routes.py
+index 9214110..c501536 100644
+--- a/backend/api/routes.py
++++ b/backend/api/routes.py
+@@ -11,6 +11,7 @@ from pydantic import BaseModel
+ 
+ from backend import __version__
+ from backend.api.analyses import router as analyses_router
++from backend.api.cameras import router as cameras_router
+ from backend.api.schemas import (Health, IncidentDetail, IncidentPage, Status, StatusUpdate, detail_from,
+                                  summary_from)
+ from backend.core.auth import AuthError, decode_jwt, encode_jwt, verify_password
+@@ -94,6 +95,7 @@ public = APIRouter()
+ public.include_router(auth_router)  # logging in must not itself require a token
+ api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_auth)])
+ api.include_router(analyses_router)  # same prefix and the same auth check as every other endpoint
++api.include_router(cameras_router)  # same, for the camera/zone/rule registry
+ 
+ 
+ def _utc(value: datetime | None) -> datetime | None:
+diff --git a/backend/api/schemas.py b/backend/api/schemas.py
+index 0e479d2..91bb35c 100644
+--- a/backend/api/schemas.py
++++ b/backend/api/schemas.py
+@@ -174,3 +174,52 @@ class ModelInfo(BaseModel):
+     max_upload_mb: int | None = None
+     max_video_seconds: float | None = None
+     allowed_extensions: list[str] | None = None
++
++
++CameraId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,119}$")]
++
++
++class CameraIn(BaseModel):
++    """A new camera. ``id`` is the stable identifier used in URLs and in ``camera_id`` on video and
++    image uploads -- letters, digits, ``_`` and ``-`` only, so it is always safe in a path."""
++
++    id: CameraId
++    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
++    enabled: bool = True
++
++
++class CameraUpdate(BaseModel):
++    """``None`` (the default) leaves a field unchanged; there is no way to unset ``name`` -- a
++    camera always has one."""
++
++    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
++    enabled: bool | None = None
++
++
++class CameraOut(BaseModel):
++    id: str
++    name: str
++    enabled: bool
++    work_area: list[list[float]] | None
++    zones: list[dict[str, Any]]
++    safety_config: dict[str, Any] | None
++    created_at: datetime
++    updated_at: datetime
++
++
++class ZonesIn(BaseModel):
++    """The same shape ``work_area``/``zones`` take on the video and image endpoints, just as real
++    JSON instead of form-encoded strings. ``work_area`` is a single polygon (or ``null`` for none);
++    ``zones`` is a list of ``{"name": ..., "polygon": [[x, y], ...]}``, each validated the same way
++    before anything is saved -- see ``backend/api/cameras.py``."""
++
++    work_area: list[list[float]] | None = None
++    zones: list[dict[str, Any]] = Field(default_factory=list)
++
++
++class RulesIn(BaseModel):
++    """``safety_config`` is the same mapping ``SafetyEngine.from_config`` validates elsewhere
++    (``enabled_rules``, ``ppe``, ``zone``, ``proximity``) -- ``null`` clears the camera's override
++    and falls back to the server's own default safety configuration."""
++
++    safety_config: dict[str, Any] | None = None
+diff --git a/backend/main.py b/backend/main.py
+index 5999cde..5d72eb0 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -14,6 +14,7 @@ from backend import __version__
+ from backend.api.routes import api, public
+ from backend.core.config import Settings, SettingsError
+ from backend.core.ratelimit import RateLimiter
++from cameras.store import CameraStore
+ from incidents.store import IncidentStore
+ from jobs.store import JobStore
+ 
+@@ -54,6 +55,8 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
+     store.create_schema()          # idempotent; done here so a bare TestClient(app) works too
+     jobs = JobStore(store.engine)
+     jobs.create_schema()
++    cameras = CameraStore(store.engine)
++    cameras.create_schema()
+ 
+     worker = None
+     if settings.analysis_enabled or detector_factory is not None:
+@@ -81,12 +84,14 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
+     app.state.settings = settings
+     app.state.store = store
+     app.state.jobs = jobs
++    app.state.cameras = cameras
+     app.state.worker = worker
+     # A fresh limiter per app/process -- never a module-level instance -- so one test's (or one
+     # worker's) login attempts can't throttle another's, the same isolation mistake already fixed
+     # once this week for python-dotenv and os.environ.
+     app.state.login_limiter = RateLimiter(settings.login_rate_limit, settings.login_rate_limit_window_seconds)
+-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins), allow_methods=["GET", "PATCH", "POST"],
++    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
++                       allow_methods=["GET", "PATCH", "POST", "PUT", "DELETE"],
+                        allow_headers=["Authorization", "Content-Type"])
+     app.include_router(public)
+     app.include_router(api)
+diff --git a/cameras/__init__.py b/cameras/__init__.py
+new file mode 100644
+index 0000000..6914d07
+--- /dev/null
++++ b/cameras/__init__.py
+@@ -0,0 +1 @@
++"""Camera registry: a camera's work area, zones and safety-rule overrides, saved once."""
+diff --git a/cameras/store.py b/cameras/store.py
+new file mode 100644
+index 0000000..8c5481b
+--- /dev/null
++++ b/cameras/store.py
+@@ -0,0 +1,147 @@
++"""The ``cameras`` table: a camera's identity plus its own work-area/zones and safety-rule overrides.
++
++A camera registered here is a convenience, not a requirement: the video and image detection
++endpoints (``backend/api/analyses.py``) still accept ``work_area``/``zones`` directly on each
++request and work exactly as before whether or not a camera of that id is registered. What this
++store adds is a place to save those settings once per camera instead of resending them on every
++upload -- the dashboard's camera/zone/rule pages (not yet built) and any future caller can read a
++camera's standing configuration here rather than keeping their own copy of it.
++
++``safety_config`` is stored exactly as ``SafetyEngine.from_config`` understands it (the same shape
++as ``experiments/safety/chosen.yaml``, loaded by ``VG_SAFETY_CONFIG``): ``None`` means "use the
++server's own default safety configuration for this camera", not "no rules". Validation of zones and
++safety_config happens once, in the API layer, before either one reaches this store (see
++``backend/api/cameras.py``); this store only ever persists values already known to be valid.
++"""
++from __future__ import annotations
++
++from dataclasses import dataclass
++from datetime import datetime, timezone
++from typing import Any
++
++from sqlalchemy import JSON, Boolean, DateTime, Engine, String, select
++from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
++
++
++class CameraError(RuntimeError):
++    """Base class for camera-registry problems callers are expected to handle."""
++
++
++class CameraNotFound(CameraError, KeyError):
++    pass
++
++
++class CameraAlreadyExists(CameraError):
++    pass
++
++
++def _utcnow() -> datetime:
++    return datetime.now(timezone.utc)
++
++
++def _aware(value: datetime | None) -> datetime | None:
++    if value is not None and value.tzinfo is None:
++        return value.replace(tzinfo=timezone.utc)
++    return value
++
++
++class Base(DeclarativeBase):
++    pass
++
++
++class CameraRow(Base):
++    __tablename__ = "cameras"
++
++    id: Mapped[str] = mapped_column(String(120), primary_key=True)
++    name: Mapped[str] = mapped_column(String(200))
++    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
++    work_area: Mapped[list | None] = mapped_column(JSON, nullable=True)
++    zones: Mapped[list] = mapped_column(JSON, default=list)
++    safety_config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
++    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
++    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
++
++
++@dataclass(frozen=True)
++class CameraRecord:
++    id: str
++    name: str
++    enabled: bool
++    work_area: list | None
++    zones: list[dict[str, Any]]
++    safety_config: dict[str, Any] | None
++    created_at: datetime
++    updated_at: datetime
++
++
++def _record(row: CameraRow) -> CameraRecord:
++    return CameraRecord(
++        id=row.id, name=row.name, enabled=row.enabled,
++        work_area=row.work_area, zones=list(row.zones or []), safety_config=row.safety_config,
++        created_at=_aware(row.created_at), updated_at=_aware(row.updated_at),  # type: ignore[arg-type]
++    )
++
++
++class CameraStore:
++    def __init__(self, engine: Engine) -> None:
++        self.engine = engine
++        self._sessions = sessionmaker(engine, expire_on_commit=False)
++
++    def create_schema(self) -> None:
++        Base.metadata.create_all(self.engine)
++
++    def _session(self) -> Session:
++        return self._sessions()
++
++    def _row(self, session: Session, camera_id: str) -> CameraRow:
++        row = session.get(CameraRow, camera_id)
++        if row is None:
++            raise CameraNotFound(camera_id)
++        return row
++
++    # ---- registry
++
++    def create(self, camera_id: str, *, name: str, enabled: bool = True) -> CameraRecord:
++        with self._session() as session, session.begin():
++            if session.get(CameraRow, camera_id) is not None:
++                raise CameraAlreadyExists(camera_id)
++            row = CameraRow(id=camera_id, name=name, enabled=enabled)
++            session.add(row)
++            session.flush()
++            return _record(row)
++
++    def get(self, camera_id: str) -> CameraRecord:
++        with self._session() as session:
++            return _record(self._row(session, camera_id))
++
++    def list(self) -> list[CameraRecord]:
++        with self._session() as session:
++            rows = session.scalars(select(CameraRow).order_by(CameraRow.id))
++            return [_record(r) for r in rows]
++
++    def update(self, camera_id: str, *, name: str | None = None, enabled: bool | None = None) -> CameraRecord:
++        with self._session() as session, session.begin():
++            row = self._row(session, camera_id)
++            if name is not None:
++                row.name = name
++            if enabled is not None:
++                row.enabled = enabled
++            return _record(row)
++
++    def delete(self, camera_id: str) -> None:
++        with self._session() as session, session.begin():
++            session.delete(self._row(session, camera_id))
++
++    # ---- zones and rules (each already validated by the caller -- see module docstring)
++
++    def set_zones(self, camera_id: str, *, work_area: list | None, zones: list[dict[str, Any]]) -> CameraRecord:
++        with self._session() as session, session.begin():
++            row = self._row(session, camera_id)
++            row.work_area, row.zones = work_area, zones
++            return _record(row)
++
++    def set_rules(self, camera_id: str, *, safety_config: dict[str, Any] | None) -> CameraRecord:
++        with self._session() as session, session.begin():
++            row = self._row(session, camera_id)
++            row.safety_config = safety_config
++            return _record(row)
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index c7d2228..d8f1cc7 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -35,8 +35,8 @@ VisionGuard watches workplace camera feeds, detects people, helmets, vests and v
+ | Incident temporal logic (`incidents/temporal.py`, 31 tests, deliberate-bug checks): opens after N violating frames, closes after M clear frames or track loss, uncertain frames hold state | Done on fabricated event streams. **N, M and the timeouts are untuned placeholders** |
+ | Tracker adapter (`trackers/person_tracker.py`, 26 tests, deliberate-bug checks): ByteTrack behind our own types, validated config, person-index to track-id map | Done on fabricated motion (moving people, gaps, newcomers, ID reuse, end-to-end into the incident logic). **Not yet measured on real video: ID switches and the `track_buffer` value are untested.** A new person is confirmed one frame late by design |
+ | Video pipeline (`pipeline/`, `scripts/run_video.py`, 24 tests, deliberate-bug checks): detector wrapper at the trained image size, tracker, safety engine and incident logic per frame; writes annotated video, incident log, evidence frames, per-frame CSV, summary and report | Done and tested with a scripted detector and synthetic video. Equipment memory (`incidents/memory.py`, 30 tests with the video-pipeline ones) and timing in seconds (`TemporalConfig.from_seconds`) added after the first compliant clip produced vest false alarms; both are untuned choices. Smoke-tested on two real clips with a generic COCO person detector (wiring only: it has no helmet/vest classes). **Not yet run with the trained model on real clips.** `pipeline/detector.py` is separate from the older `inference/detector.py`; they are to be reconciled when the API is built |
+-| Incident persistence (`incidents/store.py`, 52 tests, deliberate-bug checks): SQLAlchemy store with incidents, status history and evidence rows; safe to record the same transition twice; connected to the video runner (`--db`) | Done on SQLite and PostgreSQL. SQLite still uses `create_all()` (dev/tests); PostgreSQL is set up through Alembic migrations (`migrations/`, `tests/test_migrations.py` checks the two stay in sync — see `docs/ROADMAP.md`). Cameras, zones, rule configs, and alert tables are not built |
+-| API (`backend/`, tests across `tests/test_api.py`/`test_auth.py`/`test_ratelimit.py`, also run against a real uvicorn server): `/health`, `GET /api/v1/incidents` (filters, paging), `GET /api/v1/incidents/{id}`, `PATCH /api/v1/incidents/{id}` (review status), `GET /api/v1/incidents/{id}/evidence/{kind}`, `GET /api/v1/stats`; admin login (JWT bearer token, rate-limited), CORS allow-list, evidence confined to one folder | Done for incidents. Video analysis jobs were added later (D20): upload, progress, cancel, annotated video, model info. Not built: image detection endpoint, cameras/zones/rules/models/experiments endpoints, WebSocket, per-reviewer accounts (the reviewer name is still sent in the request body; there is one shared admin login, not per-user) |
++| Incident persistence (`incidents/store.py`, 52 tests, deliberate-bug checks): SQLAlchemy store with incidents, status history and evidence rows; safe to record the same transition twice; connected to the video runner (`--db`) | Done on SQLite and PostgreSQL. SQLite still uses `create_all()` (dev/tests); PostgreSQL is set up through Alembic migrations (`migrations/`, `tests/test_migrations.py` checks the two stay in sync — see `docs/ROADMAP.md`). The camera registry (`cameras/store.py`) is built the same way; alert tables are not built |
++| API (`backend/`, tests across `tests/test_api.py`/`test_auth.py`/`test_ratelimit.py`/`test_detect_image.py`/`test_cameras.py`, also run against a real uvicorn server): `/health`, `GET /api/v1/incidents` (filters, paging), `GET /api/v1/incidents/{id}`, `PATCH /api/v1/incidents/{id}` (review status), `GET /api/v1/incidents/{id}/evidence/{kind}`, `GET /api/v1/stats`; admin login (JWT bearer token, rate-limited), CORS allow-list, evidence confined to one folder | Done for incidents. Video analysis jobs were added later (D20): upload, progress, cancel, annotated video, model info. Also done: single-image detection (`POST /api/v1/detect`, judged by the same pipeline as one video frame) and the camera/zone/rule registry (`/api/v1/cameras`, see section 9). Not built: a `/models`/`/experiments` registry, WebSocket live updates, per-reviewer accounts (the reviewer name is still sent in the request body; there is one shared admin login, not per-user) |
+ | Alerts | Not started. `lap` 0.5.14 installs on the dev machine (Python 3.14) |
+ | Dashboard (`frontend/`: React 19, Vite, TypeScript, 63 Vitest tests, plus a pytest check that its status table matches the store's rules): review queue with filters and paging, incident page with a duration bar, saved pictures, status history and review actions, summary page, connection settings, and an **Analyse page** (upload with progress, timing settings, job list with live progress and cancel, violations of the selected video, annotated video download) | Done for incidents, stats and analysis; checked in a headless browser against a real API (stand-in detector): upload, progress, result, download, and no sideways scroll at 320, 390 and 768 px. Not built: live video view, zone drawing, cameras/rules pages, authentication beyond the shared key, mobile layout beyond a basic single column. Not tested with real incident data from the trained model |
+ | Docker and CI (`Dockerfile.api`, `Dockerfile.web`, `docker-compose.yml`, `.github/workflows/ci.yml`, `requirements-ci.txt`) | Done. CI run #1 on GitHub passed all three jobs (Python tests, dashboard, Docker image build), so the images do build. I have not yet read the Python job's test count in the log, and I have not run `docker compose up` myself (no Docker daemon in my environment). CI uses Python 3.13 while local development uses 3.14, so a version-specific problem could show only on one. No model weights or video processing in containers yet; no deployment, image publishing or CD |
+@@ -183,9 +183,17 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
+ 
+ ## 9. Database schema
+ 
+-- `cameras` (id, name, source, enabled, config_json)
+-- `zones` (id, camera_id, name, polygon_json, rule_ids)
+-- `rule_configs` (id, camera_id, rule_id, params_json, enabled)
++- `cameras` (id, name, enabled, work_area_json, zones_json, safety_config_json, created_at, updated_at) — built
++  as one table, not the three (`cameras`/`zones`/`rule_configs`) first sketched here: a camera's zones and its
++  safety-rule overrides are always read and written as one unit by `backend/api/cameras.py` (never queried by
++  their contents), and `SafetyEngine.from_config` already expects `ppe`/`zone`/`proximity` thresholds as one
++  mapping, not one row per rule, so three normalised tables would only add joins with nothing to query them by.
++  `safety_config_json` holds exactly the shape `SafetyEngine.from_config` validates (`enabled_rules`, `ppe`,
++  `zone`, `proximity` — the same as `experiments/safety/chosen.yaml`); `null` means "use the server's default
++  safety configuration for this camera", not "no rules". A camera is a convenience, not a requirement: the
++  video and image analysis endpoints still accept `work_area`/`zones` directly on every request and work
++  identically whether or not a camera of that id is registered — nothing yet reads a camera's saved zones or
++  rules back into those endpoints automatically (see `docs/ROADMAP.md`)
+ - `incidents` (id, camera_id, rule_id, track_id, status, opened_at, closed_at, severity)
+ - `incident_evidence` (id, incident_id, path, kind)
+ - `incident_events` (id, incident_id, from_status, to_status, note, at)
+@@ -199,16 +207,16 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
+ | Method | Path | Purpose |
+ |---|---|---|
+ | GET | `/health` | Liveness and active model |
+-| POST | `/api/v1/detect/image` | Image detection |
++| POST | `/api/v1/detect` | Single-image detection, judged by the same pipeline as one video frame (built) |
+ | POST | `/api/v1/analyses` | Upload a video, create an analysis job (built, D20) |
+ | GET | `/api/v1/analyses`, `/api/v1/analyses/{id}` | List jobs, job status and progress (built) |
+ | POST | `/api/v1/analyses/{id}/cancel` | Stop a job (built) |
+ | GET | `/api/v1/analyses/{id}/video` | Annotated video of a finished job (built) |
+ | GET | `/api/v1/model` | Weights fingerprint, size, limits (built; the `/models` registry below is not) |
+-| WS | `/api/v1/ws/camera/{camera_id}` | Frames in; detections, tracks, incidents out |
+-| GET/POST | `/api/v1/cameras` | Camera registry |
+-| GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration |
+-| GET/PUT | `/api/v1/cameras/{id}/rules` | Rule thresholds |
++| WS | `/api/v1/ws/camera/{camera_id}` | Frames in; detections, tracks, incidents out (not built) |
++| GET/POST, PATCH/DELETE | `/api/v1/cameras`, `/api/v1/cameras/{id}` | Camera registry (built) |
++| GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration (built; not yet read by the analysis endpoints) |
++| GET/PUT | `/api/v1/cameras/{id}/rules` | Rule overrides (built; not yet read by the analysis endpoints) |
+ | GET | `/api/v1/incidents` | Filter by camera, rule, status, date |
+ | GET | `/api/v1/incidents/{id}` | Detail with evidence |
+ | PATCH | `/api/v1/incidents/{id}` | Change status or mark false positive |
+diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
+index 954f5db..b3c3618 100644
+--- a/docs/ROADMAP.md
++++ b/docs/ROADMAP.md
+@@ -1,6 +1,6 @@
+ # VisionGuard roadmap
+ 
+-Last updated 2026-12-05. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
++Last updated 2026-12-21. "Done" means built **and** tested as described in `docs/ARCHITECTURE.md`; it does not mean accurate on real footage. Accuracy claims are in `docs/EXPERIMENTS.md`.
+ 
+ ## Done
+ 
+@@ -144,13 +144,33 @@ test split, and only the replay gate on real video told them apart.
+   (`tests/test_detect_image.py`) cover a found violation, an empty scene, explicit vs. derived
+   `camera_id`, rejected file types and unreadable/empty/oversized uploads, work-area inclusion and
+   exclusion, bad zone data, the 503-when-disabled case, the shared-detector-instance behaviour, and
+-  the auth requirement. **Not done:** cameras / zones / rules endpoints and WebSocket live updates
+-  remain (see item 6 below); no real-model smoke test was added to the permanent suite, since the
++  the auth requirement. No real-model smoke test was added to the permanent suite, since the
+   existing test suite has no precedent for one either -- every `YoloDetector`/`yolo11s.pt` reference
+   elsewhere tests either a config default or a validation error raised before any model is loaded,
+   never real inference, and adding one here would need the real trained weights bundled or
+   downloaded in CI to mean anything.
+ 
++- **Camera / zone / rule registry.** `cameras/store.py` adds a `cameras` table (its own SQLAlchemy
++  `DeclarativeBase`, same pattern as `incidents/store.py` and `jobs/store.py`, migrated through
++  Alembic the same way -- `migrations/versions/0002_cameras.py`) so a camera's work area, zones and
++  safety-rule overrides can be saved once instead of resent on every video or image request.
++  `backend/api/cameras.py` exposes `GET/POST /api/v1/cameras`, `GET/PATCH/DELETE
++  /api/v1/cameras/{id}`, and `GET/PUT /api/v1/cameras/{id}/zones` and `/rules`. Zones are validated
++  with the same `Zone.from_dict` the video/image endpoints already use, and a `safety_config`
++  override is validated with the same `SafetyEngine.from_config` the server itself uses to build
++  its rules -- a camera can never be saved with data either endpoint would actually reject. 30 new
++  API tests plus 15 store-level unit tests. **Deliberate simplification, recorded here rather than
++  silently departing from the original design sketch:** this is one `cameras` table with JSON
++  columns for zones and the rule override, not the three separate tables (`cameras`, `zones`,
++  `rule_configs`) first sketched in `docs/ARCHITECTURE.md` -- a camera's zones and rule overrides
++  are always read and written as one unit, never queried by their contents, so three normalised
++  tables would only add joins with nothing to query them by (see `docs/ARCHITECTURE.md` section 9).
++  **Still open:** a registered camera is a convenience only -- `/api/v1/analyses` and `/api/v1/detect`
++  still take `work_area`/`zones` directly on every request and work identically whether or not a
++  camera of that id is registered; nothing yet reads a camera's saved zones or rules back into
++  those endpoints automatically. That wiring, plus a dashboard page to manage cameras, is future
++  work, not done here.
++
+ ## Not done yet, in the order I would do it
+ 
+ 1. **Measure the tiered alert on real footage and wire it into the store/API/dashboard** (see above).
+@@ -163,10 +183,11 @@ test split, and only the replay gate on real video told them apart.
+ 5. **Operator and proximity handling.** The operator was recognised on only a minority of frames in the one forklift
+    clip we have; a forklift mast can hide the operator. Needs more forklift footage to measure properly.
+ 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
+-   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection
+-   (see "Done this week" above). Still to do: cameras / zones / rules endpoints, live updates (WebSocket), running
+-   migrations automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if
+-   this is ever run as more than one process.
++   rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection, and
++   the camera/zone/rule registry (see "Done this week" above). Still to do: having the video/image endpoints read
++   a camera's saved zones and rule overrides automatically when a request doesn't supply its own (see the registry
++   entry above), live updates (WebSocket), running migrations automatically as part of the Docker image's
++   start-up, a rate-limit store shared across replicas if this is ever run as more than one process.
+ 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
+    Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
+    a login screen.
+diff --git a/migrations/env.py b/migrations/env.py
+index a5ae4b4..82024a8 100644
+--- a/migrations/env.py
++++ b/migrations/env.py
+@@ -1,11 +1,12 @@
+ """Alembic environment: wired to VisionGuard's own Settings rather than a hardcoded URL, so
+ ``alembic upgrade head`` picks up VG_DB_URL / a .env file exactly the way the app itself does.
+ 
+-This repo defines its ORM models across *two* separate SQLAlchemy ``DeclarativeBase`` registries
+-(``incidents.store.Base`` for incidents/events/evidence, ``jobs.store.Base`` for analysis_jobs) --
+-each store creates its own tables with ``Base.metadata.create_all()`` on a shared engine. Both are
+-combined here into one ``target_metadata`` list so ``alembic revision --autogenerate`` can see all
+-of them at once, even though the two registries never share a single Base.
++This repo defines its ORM models across *three* separate SQLAlchemy ``DeclarativeBase`` registries
++(``incidents.store.Base`` for incidents/events/evidence, ``jobs.store.Base`` for analysis_jobs,
++``cameras.store.Base`` for cameras) -- each store creates its own tables with
++``Base.metadata.create_all()`` on a shared engine. All three are combined here into one
++``target_metadata`` list so ``alembic revision --autogenerate`` can see all of them at once, even
++though the registries never share a single Base.
+ """
+ from logging.config import fileConfig
+ 
+@@ -13,7 +14,8 @@ from sqlalchemy import engine_from_config, pool
+ 
+ from alembic import context
+ 
+-import incidents.store  # noqa: F401 - imported for its Base.metadata, registers the ORM models
++import cameras.store  # noqa: F401 - imported for its Base.metadata, registers the ORM models
++import incidents.store  # noqa: F401 - same, for incidents/events/evidence
+ import jobs.store  # noqa: F401 - same, for analysis_jobs
+ from backend.core.config import Settings
+ 
+@@ -32,7 +34,7 @@ if config.config_file_name is not None:
+     # with python-dotenv writing into os.environ.
+     fileConfig(config.config_file_name, disable_existing_loggers=False)
+ 
+-target_metadata = [incidents.store.Base.metadata, jobs.store.Base.metadata]
++target_metadata = [incidents.store.Base.metadata, jobs.store.Base.metadata, cameras.store.Base.metadata]
+ 
+ 
+ def _db_url() -> str:
+diff --git a/migrations/versions/0002_cameras.py b/migrations/versions/0002_cameras.py
+new file mode 100644
+index 0000000..7188c4f
+--- /dev/null
++++ b/migrations/versions/0002_cameras.py
+@@ -0,0 +1,47 @@
++"""add cameras table
++
++Revision ID: 62d3bb6b68dd
++Revises: 364e4f574e07
++Create Date: 2026-12-21
++
++This is a hand-reviewed version of what ``alembic revision --autogenerate`` produced by comparing
++revision 364e4f574e07 against the ORM model in ``cameras/store.py``. Same rule as 0001:
++``CameraStore.create_schema()`` still calls ``Base.metadata.create_all()`` directly for SQLite (dev
++and every test's own throwaway database); this migration is how the ``cameras`` table reaches a
++real PostgreSQL deployment. ``work_area``/``zones``/``safety_config`` are stored as JSON exactly as
++the API already validates and stores them (see ``cameras/store.py``'s module docstring), not as
++their own normalised tables -- a camera's zones and rule overrides are always read and written as
++one unit, never queried by their contents, so there is nothing a relational breakdown would buy.
++``tests/test_migrations.py`` checks this file against the live ORM model so the two cannot silently
++drift apart.
++"""
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import op
++
++revision: str = "62d3bb6b68dd"
++down_revision: str | Sequence[str] | None = "364e4f574e07"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++
++
++def upgrade() -> None:
++    op.create_table(
++        "cameras",
++        sa.Column("id", sa.String(length=120), nullable=False),
++        sa.Column("name", sa.String(length=200), nullable=False),
++        sa.Column("enabled", sa.Boolean(), nullable=False),
++        sa.Column("work_area", sa.JSON(), nullable=True),
++        sa.Column("zones", sa.JSON(), nullable=False),
++        sa.Column("safety_config", sa.JSON(), nullable=True),
++        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
++        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
++        sa.PrimaryKeyConstraint("id"),
++    )
++    op.create_index("ix_cameras_created_at", "cameras", ["created_at"])
++
++
++def downgrade() -> None:
++    op.drop_index("ix_cameras_created_at", table_name="cameras")
++    op.drop_table("cameras")
+diff --git a/tests/test_cameras.py b/tests/test_cameras.py
+new file mode 100644
+index 0000000..ede51d5
+--- /dev/null
++++ b/tests/test_cameras.py
+@@ -0,0 +1,181 @@
++import pytest
++from fastapi.testclient import TestClient
++
++from backend.core.config import Settings
++from backend.main import create_app
++
++from tests.test_analyses import make_client
++
++
++@pytest.fixture
++def client(tmp_path):
++    # Cameras don't need a detector at all -- the registry works whether or not video/image
++    # analysis is enabled on this server.
++    with make_client(tmp_path, None) as c:
++        yield c
++
++
++def test_create_and_get_a_camera(client):
++    r = client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Loading dock 1"})
++    assert r.status_code == 201
++    body = r.json()
++    assert body["id"] == "dock_1" and body["name"] == "Loading dock 1" and body["enabled"] is True
++    assert body["work_area"] is None and body["zones"] == [] and body["safety_config"] is None
++    assert client.get("/api/v1/cameras/dock_1").json() == body
++
++
++def test_create_defaults_enabled_true_but_can_be_set_false(client):
++    r = client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock", "enabled": False})
++    assert r.json()["enabled"] is False
++
++
++def test_create_rejects_a_duplicate_id(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    r = client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Another"})
++    assert r.status_code == 409
++
++
++@pytest.mark.parametrize("bad_id", ["bad id!", "has/slash", "", "x" * 121, "a b"])
++def test_create_rejects_an_unsafe_id(client, bad_id):
++    assert client.post("/api/v1/cameras", json={"id": bad_id, "name": "Dock"}).status_code == 422
++
++
++def test_create_rejects_an_empty_name(client):
++    assert client.post("/api/v1/cameras", json={"id": "dock_1", "name": ""}).status_code == 422
++
++
++def test_get_an_unknown_camera_is_404(client):
++    assert client.get("/api/v1/cameras/missing").status_code == 404
++
++
++def test_list_cameras_is_ordered_by_id(client):
++    client.post("/api/v1/cameras", json={"id": "b_cam", "name": "B"})
++    client.post("/api/v1/cameras", json={"id": "a_cam", "name": "A"})
++    assert [c["id"] for c in client.get("/api/v1/cameras").json()] == ["a_cam", "b_cam"]
++
++
++def test_update_changes_only_the_given_fields(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    r = client.patch("/api/v1/cameras/dock_1", json={"enabled": False})
++    assert r.status_code == 200
++    assert r.json()["name"] == "Dock" and r.json()["enabled"] is False
++    r = client.patch("/api/v1/cameras/dock_1", json={"name": "Renamed"})
++    assert r.json()["name"] == "Renamed" and r.json()["enabled"] is False
++
++
++def test_update_an_unknown_camera_is_404(client):
++    assert client.patch("/api/v1/cameras/missing", json={"name": "x"}).status_code == 404
++
++
++def test_delete_removes_the_camera(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    assert client.delete("/api/v1/cameras/dock_1").status_code == 204
++    assert client.get("/api/v1/cameras/dock_1").status_code == 404
++
++
++def test_delete_an_unknown_camera_is_404(client):
++    assert client.delete("/api/v1/cameras/missing").status_code == 404
++
++
++# ------------------------------------------------------------------ zones
++
++def test_set_and_get_zones(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    work_area = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
++    zones = [{"name": "forbidden", "polygon": [[0.0, 0.0], [0.2, 0.0], [0.2, 0.2]]}]
++    r = client.put("/api/v1/cameras/dock_1/zones", json={"work_area": work_area, "zones": zones})
++    assert r.status_code == 200
++    assert r.json() == {"work_area": work_area, "zones": zones}
++    assert client.get("/api/v1/cameras/dock_1/zones").json() == {"work_area": work_area, "zones": zones}
++    # and it's reflected on the camera itself
++    assert client.get("/api/v1/cameras/dock_1").json()["zones"] == zones
++
++
++def test_set_zones_on_an_unknown_camera_is_404(client):
++    body = {"work_area": None, "zones": []}
++    assert client.put("/api/v1/cameras/missing/zones", json=body).status_code == 404
++
++
++@pytest.mark.parametrize("zones", [
++    [{"name": "", "polygon": [[0, 0], [1, 0], [1, 1]]}],              # empty name
++    [{"name": "z", "polygon": [[0, 0], [1, 0]]}],                     # too few points
++    [{"name": "z", "polygon": [[0, 0], [1, 0], [1, 1], [0.5, "x"]]}],  # non-numeric point
++    [{"polygon": [[0, 0], [1, 0], [1, 1]]}],                          # missing name
++])
++def test_bad_zone_data_is_refused(client, zones):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    r = client.put("/api/v1/cameras/dock_1/zones", json={"work_area": None, "zones": zones})
++    assert r.status_code == 422
++
++
++def test_too_many_zones_is_refused(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    zones = [{"name": f"z{i}", "polygon": [[0, 0], [1, 0], [1, 1]]} for i in range(21)]
++    r = client.put("/api/v1/cameras/dock_1/zones", json={"work_area": None, "zones": zones})
++    assert r.status_code == 422
++
++
++def test_zones_can_be_cleared_back_to_empty(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    zones = [{"name": "z", "polygon": [[0, 0], [1, 0], [1, 1]]}]
++    client.put("/api/v1/cameras/dock_1/zones", json={"work_area": None, "zones": zones})
++    r = client.put("/api/v1/cameras/dock_1/zones", json={"work_area": None, "zones": []})
++    assert r.json() == {"work_area": None, "zones": []}
++
++
++# ------------------------------------------------------------------ rules
++
++def test_set_and_get_rules(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    config = {"enabled_rules": ["no_helmet"]}
++    r = client.put("/api/v1/cameras/dock_1/rules", json={"safety_config": config})
++    assert r.status_code == 200
++    assert r.json() == {"safety_config": config}
++    assert client.get("/api/v1/cameras/dock_1/rules").json() == {"safety_config": config}
++    assert client.get("/api/v1/cameras/dock_1").json()["safety_config"] == config
++
++
++def test_rules_can_be_cleared_back_to_none(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    client.put("/api/v1/cameras/dock_1/rules", json={"safety_config": {"enabled_rules": ["no_helmet"]}})
++    r = client.put("/api/v1/cameras/dock_1/rules", json={"safety_config": None})
++    assert r.json() == {"safety_config": None}
++
++
++def test_set_rules_on_an_unknown_camera_is_404(client):
++    assert client.put("/api/v1/cameras/missing/rules", json={"safety_config": None}).status_code == 404
++
++
++def test_an_unknown_rule_id_is_refused(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    body = {"safety_config": {"enabled_rules": ["not_a_real_rule"]}}
++    assert client.put("/api/v1/cameras/dock_1/rules", json=body).status_code == 422
++
++
++def test_malformed_safety_config_is_refused(client):
++    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    body = {"safety_config": {"ppe": {"helmet_min_confidence": "not a number"}}}
++    assert client.put("/api/v1/cameras/dock_1/rules", json=body).status_code == 422
++
++
++# ------------------------------------------------------------------ auth
++
++def test_auth_protects_camera_endpoints(tmp_path):
++    from backend.core.auth import encode_jwt, hash_password
++
++    settings = Settings(db_url=f"sqlite:///{tmp_path / 'k.db'}", evidence_root=tmp_path,
++                        admin_password_hash=hash_password("x" * 10), jwt_secret="k" * 32)
++    with TestClient(create_app(settings)) as c:
++        assert c.get("/api/v1/cameras").status_code == 401
++        assert c.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"}).status_code == 401
++        token = encode_jwt({"sub": "admin"}, secret="k" * 32, expires_in_seconds=60)
++        ok = c.get("/api/v1/cameras", headers={"Authorization": f"Bearer {token}"})
++        assert ok.status_code == 200
++
++
++def test_cameras_work_without_analysis_enabled(client):
++    # No VG_WEIGHTS, no detector_factory -- analysis is disabled on this client, but the camera
++    # registry doesn't need a detector at all.
++    r = client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
++    assert r.status_code == 201
++    assert client.get("/api/v1/model").json()["enabled"] is False
+diff --git a/tests/test_cameras_store.py b/tests/test_cameras_store.py
+new file mode 100644
+index 0000000..d4fe465
+--- /dev/null
++++ b/tests/test_cameras_store.py
+@@ -0,0 +1,110 @@
++import pytest
++from sqlalchemy import create_engine
++from sqlalchemy.pool import StaticPool
++
++from cameras.store import CameraAlreadyExists, CameraNotFound, CameraStore
++
++
++@pytest.fixture
++def store():
++    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
++    s = CameraStore(engine)
++    s.create_schema()
++    return s
++
++
++def test_create_and_get(store):
++    created = store.create("dock_1", name="Loading dock 1")
++    assert created.id == "dock_1" and created.name == "Loading dock 1" and created.enabled is True
++    assert created.work_area is None and created.zones == [] and created.safety_config is None
++    fetched = store.get("dock_1")
++    assert fetched == created
++
++
++def test_create_defaults_enabled_true_but_can_be_disabled(store):
++    camera = store.create("dock_2", name="Loading dock 2", enabled=False)
++    assert camera.enabled is False
++
++
++def test_create_rejects_a_duplicate_id(store):
++    store.create("dock_1", name="Loading dock 1")
++    with pytest.raises(CameraAlreadyExists):
++        store.create("dock_1", name="Another name")
++
++
++def test_get_raises_for_an_unknown_id(store):
++    with pytest.raises(CameraNotFound):
++        store.get("missing")
++
++
++def test_list_is_ordered_by_id(store):
++    store.create("b_cam", name="B")
++    store.create("a_cam", name="A")
++    assert [c.id for c in store.list()] == ["a_cam", "b_cam"]
++
++
++def test_update_changes_only_the_given_fields(store):
++    store.create("dock_1", name="Loading dock 1")
++    updated = store.update("dock_1", name="Renamed")
++    assert updated.name == "Renamed" and updated.enabled is True
++    updated = store.update("dock_1", enabled=False)
++    assert updated.name == "Renamed" and updated.enabled is False
++
++
++def test_update_raises_for_an_unknown_id(store):
++    with pytest.raises(CameraNotFound):
++        store.update("missing", name="x")
++
++
++def test_delete_removes_the_camera(store):
++    store.create("dock_1", name="Loading dock 1")
++    store.delete("dock_1")
++    with pytest.raises(CameraNotFound):
++        store.get("dock_1")
++
++
++def test_delete_raises_for_an_unknown_id(store):
++    with pytest.raises(CameraNotFound):
++        store.delete("missing")
++
++
++def test_set_zones_stores_the_work_area_and_zone_list(store):
++    store.create("dock_1", name="Loading dock 1")
++    work_area = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
++    zones = [{"name": "forbidden", "polygon": [[0.0, 0.0], [0.2, 0.0], [0.2, 0.2]]}]
++    updated = store.set_zones("dock_1", work_area=work_area, zones=zones)
++    assert updated.work_area == work_area and updated.zones == zones
++    assert store.get("dock_1").zones == zones
++
++
++def test_set_zones_can_clear_back_to_none_and_empty(store):
++    work_area = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]]
++    store.create("dock_1", name="Loading dock 1")
++    store.set_zones("dock_1", work_area=work_area, zones=[{"name": "z", "polygon": work_area}])
++    cleared = store.set_zones("dock_1", work_area=None, zones=[])
++    assert cleared.work_area is None and cleared.zones == []
++
++
++def test_set_zones_raises_for_an_unknown_id(store):
++    with pytest.raises(CameraNotFound):
++        store.set_zones("missing", work_area=None, zones=[])
++
++
++def test_set_rules_stores_and_clears_the_safety_config(store):
++    store.create("dock_1", name="Loading dock 1")
++    config = {"enabled_rules": ["no_helmet"], "ppe": {"helmet_min_confidence": 0.7}}
++    updated = store.set_rules("dock_1", safety_config=config)
++    assert updated.safety_config == config
++    cleared = store.set_rules("dock_1", safety_config=None)
++    assert cleared.safety_config is None
++
++
++def test_set_rules_raises_for_an_unknown_id(store):
++    with pytest.raises(CameraNotFound):
++        store.set_rules("missing", safety_config=None)
++
++
++def test_create_schema_is_idempotent(store):
++    store.create_schema()
++    store.create("dock_1", name="Loading dock 1")
++    assert [c.id for c in store.list()] == ["dock_1"]
+diff --git a/tests/test_migrations.py b/tests/test_migrations.py
+index 0f3fa47..213bfc8 100644
+--- a/tests/test_migrations.py
++++ b/tests/test_migrations.py
+@@ -1,5 +1,5 @@
+-"""Checks that migrations/versions/0001_initial_schema.py actually produces the same schema as the
+-live ORM models in incidents/store.py and jobs/store.py.
++"""Checks that the migrations under migrations/versions/ actually produce the same schema as the
++live ORM models in incidents/store.py, jobs/store.py and cameras/store.py.
+ 
+ This is the test that keeps the hand-written migration from silently drifting away from the ORM: if
+ someone adds a column to IncidentRow without writing a new Alembic revision for it, SQLite's
+@@ -20,11 +20,12 @@ from alembic.config import Config
+ from alembic.runtime.migration import MigrationContext
+ from sqlalchemy import create_engine
+ 
++import cameras.store
+ import incidents.store
+ import jobs.store
+ 
+ REPO_ROOT = Path(__file__).resolve().parent.parent
+-TARGET_METADATA = [incidents.store.Base.metadata, jobs.store.Base.metadata]
++TARGET_METADATA = [incidents.store.Base.metadata, jobs.store.Base.metadata, cameras.store.Base.metadata]
+ 
+ 
+ def _config(db_url: str) -> Config:
+@@ -46,7 +47,7 @@ def test_upgrade_head_creates_every_table(db_url):
+     path = db_url.removeprefix("sqlite:///")
+     tables = {r[0] for r in sqlite3.connect(path).execute(
+         "select name from sqlite_master where type='table' and name != 'alembic_version'")}
+-    assert tables == {"incidents", "incident_events", "incident_evidence", "analysis_jobs"}
++    assert tables == {"incidents", "incident_events", "incident_evidence", "analysis_jobs", "cameras"}
+ 
+ 
+ def test_migration_has_no_drift_from_the_orm_models(db_url):

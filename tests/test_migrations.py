@@ -1,5 +1,5 @@
-"""Checks that migrations/versions/0001_initial_schema.py actually produces the same schema as the
-live ORM models in incidents/store.py and jobs/store.py.
+"""Checks that the migrations under migrations/versions/ actually produce the same schema as the
+live ORM models in incidents/store.py, jobs/store.py and cameras/store.py.
 
 This is the test that keeps the hand-written migration from silently drifting away from the ORM: if
 someone adds a column to IncidentRow without writing a new Alembic revision for it, SQLite's
@@ -20,11 +20,12 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine
 
+import cameras.store
 import incidents.store
 import jobs.store
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TARGET_METADATA = [incidents.store.Base.metadata, jobs.store.Base.metadata]
+TARGET_METADATA = [incidents.store.Base.metadata, jobs.store.Base.metadata, cameras.store.Base.metadata]
 
 
 def _config(db_url: str) -> Config:
@@ -46,7 +47,7 @@ def test_upgrade_head_creates_every_table(db_url):
     path = db_url.removeprefix("sqlite:///")
     tables = {r[0] for r in sqlite3.connect(path).execute(
         "select name from sqlite_master where type='table' and name != 'alembic_version'")}
-    assert tables == {"incidents", "incident_events", "incident_evidence", "analysis_jobs"}
+    assert tables == {"incidents", "incident_events", "incident_evidence", "analysis_jobs", "cameras"}
 
 
 def test_migration_has_no_drift_from_the_orm_models(db_url):

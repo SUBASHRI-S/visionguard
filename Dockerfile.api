@@ -11,6 +11,9 @@ COPY backend ./backend
 COPY incidents ./incidents
 COPY safety ./safety
 COPY jobs ./jobs
+COPY cameras ./cameras
+COPY migrations ./migrations
+COPY alembic.ini .
 
 RUN useradd --create-home --uid 10001 vg && mkdir -p /app/outputs && chown vg /app/outputs
 USER vg

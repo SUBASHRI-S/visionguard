@@ -1,11 +1,12 @@
 """Alembic environment: wired to VisionGuard's own Settings rather than a hardcoded URL, so
 ``alembic upgrade head`` picks up VG_DB_URL / a .env file exactly the way the app itself does.
 
-This repo defines its ORM models across *two* separate SQLAlchemy ``DeclarativeBase`` registries
-(``incidents.store.Base`` for incidents/events/evidence, ``jobs.store.Base`` for analysis_jobs) --
-each store creates its own tables with ``Base.metadata.create_all()`` on a shared engine. Both are
-combined here into one ``target_metadata`` list so ``alembic revision --autogenerate`` can see all
-of them at once, even though the two registries never share a single Base.
+This repo defines its ORM models across *three* separate SQLAlchemy ``DeclarativeBase`` registries
+(``incidents.store.Base`` for incidents/events/evidence, ``jobs.store.Base`` for analysis_jobs,
+``cameras.store.Base`` for cameras) -- each store creates its own tables with
+``Base.metadata.create_all()`` on a shared engine. All three are combined here into one
+``target_metadata`` list so ``alembic revision --autogenerate`` can see all of them at once, even
+though the registries never share a single Base.
 """
 from logging.config import fileConfig
 
@@ -13,7 +14,8 @@ from sqlalchemy import engine_from_config, pool
 
 from alembic import context
 
-import incidents.store  # noqa: F401 - imported for its Base.metadata, registers the ORM models
+import cameras.store  # noqa: F401 - imported for its Base.metadata, registers the ORM models
+import incidents.store  # noqa: F401 - same, for incidents/events/evidence
 import jobs.store  # noqa: F401 - same, for analysis_jobs
 from backend.core.config import Settings
 
@@ -32,7 +34,7 @@ if config.config_file_name is not None:
     # with python-dotenv writing into os.environ.
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-target_metadata = [incidents.store.Base.metadata, jobs.store.Base.metadata]
+target_metadata = [incidents.store.Base.metadata, jobs.store.Base.metadata, cameras.store.Base.metadata]
 
 
 def _db_url() -> str:
