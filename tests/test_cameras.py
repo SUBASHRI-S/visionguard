@@ -20,6 +20,7 @@ def test_create_and_get_a_camera(client):
     assert r.status_code == 201
     body = r.json()
     assert body["id"] == "dock_1" and body["name"] == "Loading dock 1" and body["enabled"] is True
+    assert body["source"] is None
     assert body["work_area"] is None and body["zones"] == [] and body["safety_config"] is None
     assert client.get("/api/v1/cameras/dock_1").json() == body
 
@@ -61,6 +62,14 @@ def test_update_changes_only_the_given_fields(client):
     assert r.json()["name"] == "Dock" and r.json()["enabled"] is False
     r = client.patch("/api/v1/cameras/dock_1", json={"name": "Renamed"})
     assert r.json()["name"] == "Renamed" and r.json()["enabled"] is False
+
+
+def test_update_can_change_source(client):
+    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock", "source": None})
+    r = client.patch("/api/v1/cameras/dock_1", json={"source": "0"})
+    assert r.status_code == 200 and r.json()["source"] == "0"
+    r = client.patch("/api/v1/cameras/dock_1", json={"source": "rtsp://example.com/stream"})
+    assert r.json()["source"] == "rtsp://example.com/stream"
 
 
 def test_update_an_unknown_camera_is_404(client):
@@ -179,3 +188,28 @@ def test_cameras_work_without_analysis_enabled(client):
     r = client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
     assert r.status_code == 201
     assert client.get("/api/v1/model").json()["enabled"] is False
+
+
+# ------------------------------------------------------------------ source and live camera --
+
+def test_get_and_set_source(client):
+    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock"})
+    # get source (None by default)
+    r = client.get("/api/v1/cameras/dock_1/source")
+    assert r.status_code == 200
+    assert r.json()["source"] is None
+    # set source
+    r = client.put("/api/v1/cameras/dock_1/source", params={"source": "0"})
+    assert r.status_code == 200
+    assert r.json()["source"] == "0"
+    # clear source
+    r = client.put("/api/v1/cameras/dock_1/source", params={"source": None})
+    assert r.json()["source"] is None
+
+
+def test_get_source_an_unknown_camera_is_404(client):
+    assert client.get("/api/v1/cameras/missing/source").status_code == 404
+
+
+def test_set_source_an_unknown_camera_is_404(client):
+    assert client.put("/api/v1/cameras/missing/source", params={"source": "0"}).status_code == 404

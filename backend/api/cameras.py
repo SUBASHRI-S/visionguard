@@ -10,12 +10,13 @@ Rules this file enforces (each has a test):
 * a safety-rule override is validated with the same ``SafetyEngine.from_config`` the app itself
   uses to build its rules, so a camera can never be saved with rules the app could not actually run;
 * every route requires auth, the same as the rest of the API (mounted under ``api``, not ``public``).
+* WebSocket endpoint streams JSON detection events (not video frames) with query-param JWT auth.
 """
 from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 
 from backend.api.schemas import CameraIn, CameraOut, CameraUpdate, RulesIn, ZonesIn
 from cameras.store import CameraAlreadyExists, CameraNotFound, CameraRecord, CameraStore
@@ -34,8 +35,8 @@ def get_cameras(request: Request) -> CameraStore:
 
 def camera_out(record: CameraRecord) -> CameraOut:
     return CameraOut(
-        id=record.id, name=record.name, enabled=record.enabled, work_area=record.work_area,
-        zones=record.zones, safety_config=record.safety_config,
+        id=record.id, name=record.name, enabled=record.enabled, source=record.source,
+        work_area=record.work_area, zones=record.zones, safety_config=record.safety_config,
         created_at=record.created_at, updated_at=record.updated_at)
 
 
@@ -67,7 +68,7 @@ def validate_safety_config(safety_config: dict[str, Any] | None) -> None:
 @router.post("", response_model=CameraOut, status_code=201)
 def create_camera(body: CameraIn, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
     try:
-        record = cameras.create(body.id, name=body.name, enabled=body.enabled)
+        record = cameras.create(body.id, name=body.name, enabled=body.enabled, source=body.source)
     except CameraAlreadyExists:
         raise HTTPException(status_code=409, detail=f"camera '{body.id}' already exists") from None
     return camera_out(record)
@@ -90,7 +91,7 @@ def get_camera(camera_id: str, cameras: Annotated[CameraStore, Depends(get_camer
 def update_camera(camera_id: str, body: CameraUpdate,
                   cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
     try:
-        record = cameras.update(camera_id, name=body.name, enabled=body.enabled)
+        record = cameras.update(camera_id, name=body.name, enabled=body.enabled, source=body.source)
     except CameraNotFound:
         raise HTTPException(status_code=404, detail="camera not found") from None
     return camera_out(record)
@@ -140,3 +141,110 @@ def set_rules(camera_id: str, body: RulesIn, cameras: Annotated[CameraStore, Dep
     except CameraNotFound:
         raise HTTPException(status_code=404, detail="camera not found") from None
     return RulesIn(safety_config=record.safety_config)
+
+
+# -- Source endpoint for live camera detection --
+
+@router.get("/{camera_id}/source", response_model=CameraOut)
+def get_source(camera_id: str, cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
+    """Get a camera's live source (webcam index or RTSP URL)."""
+    try:
+        record = cameras.get(camera_id)
+    except CameraNotFound:
+        raise HTTPException(status_code=404, detail="camera not found") from None
+    return camera_out(record)
+
+
+@router.put("/{camera_id}/source", response_model=CameraOut)
+def set_source(camera_id: str, source: Annotated[str | None, Query(max_length=500)],
+               cameras: Annotated[CameraStore, Depends(get_cameras)]) -> CameraOut:
+    """Set a camera's live source (webcam index like '0' or RTSP/HTTP URL).
+
+    The source is used for live camera detection via WebSocket.
+    An empty string is treated as None (clearing the source).
+    """
+    if source == "":
+        source = None
+    try:
+        record = cameras.set_source(camera_id, source=source)
+    except CameraNotFound:
+        raise HTTPException(status_code=404, detail="camera not found") from None
+    return camera_out(record)
+
+
+# -- WebSocket streaming endpoint for live camera detection --
+
+def get_settings(request: Request):
+    return request.app.state.settings
+
+
+def get_worker(request: Request):
+    worker = getattr(request.app.state, "worker", None)
+    if worker is None:
+        raise HTTPException(status_code=503, detail="live camera not enabled (set VG_WEIGHTS)")
+    return worker
+
+
+@router.websocket("/{camera_id}/ws")
+async def ws_camera(
+    websocket: WebSocket,
+    camera_id: str,
+    request: Request,
+    token: Annotated[str | None, Query()] = None,
+    settings=Depends(get_settings),
+):
+    """WebSocket endpoint streaming JSON detection/incident events for a live camera.
+
+    Uses query-param JWT auth (?token=...) since browsers can't set WebSocket headers.
+    Streams structured JSON events (detections, violations, incident transitions), not video frames.
+    """
+    # Check auth if enabled
+    if settings.auth_enabled:
+        if token is None:
+            await websocket.close(code=1008)  # Policy violation
+            return
+        from backend.core.auth import decode_jwt, AuthError
+        try:
+            decode_jwt(token, secret=settings.jwt_secret)  # type: ignore[arg-type]
+        except AuthError:
+            await websocket.close(code=1008)
+            return
+
+    cameras: CameraStore = request.app.state.cameras
+    try:
+        record = cameras.get(camera_id)
+    except CameraNotFound:
+        await websocket.close(code=1008)
+        return
+
+    if not record.enabled:
+        await websocket.close(code=1008)
+        return
+
+    if record.source is None:
+        await websocket.close(code=1008)
+        return
+
+    await websocket.accept()
+    worker = get_worker(request)
+
+    from live.source import OpenCVFrameSource
+    from live.stream import LiveStream
+
+    source = OpenCVFrameSource(record.source)
+    stream = LiveStream(
+        websocket=websocket,
+        source_id=camera_id,
+        detector=worker.get_detector(),
+        safety_config=record.safety_config,
+        zones=tuple(Zone.from_dict(z) for z in record.zones),
+        work_area=Zone.from_dict(record.work_area) if record.work_area else None,
+        max_seconds=300,  # default
+    )
+
+    try:
+        await stream.process_stream(source)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        source.close()
