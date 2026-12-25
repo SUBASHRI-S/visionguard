@@ -23,6 +23,8 @@ VG_SAFETY_CONFIG     yaml with the safety settings (default: experiments/safety/
 VG_UPLOAD_ROOT       where uploaded videos wait to be analysed (default: outputs/uploads)
 VG_MAX_UPLOAD_MB     largest accepted upload (default: 200)
 VG_MAX_VIDEO_SECONDS longest accepted video (default: 600)
+VG_MAX_LIVE_SECONDS  maximum duration for a live camera stream (default: 300)
+VG_MAX_LIVE_SESSIONS maximum concurrent live camera sessions (default: 1)
 VG_KEEP_UPLOADS      "true" keeps the uploaded source video after analysis (default: delete it)
 """
 from __future__ import annotations
@@ -59,6 +61,8 @@ class Settings:
     upload_root: Path = Path("outputs/uploads")
     max_upload_mb: int = 200
     max_video_seconds: float = 600.0
+    max_live_seconds: int = 300
+    max_live_sessions: int = 1
     keep_uploads: bool = False
 
     @property
@@ -168,4 +172,14 @@ class Settings:
             if value not in {"true", "false", "1", "0"}:
                 raise SettingsError("VG_KEEP_UPLOADS must be true or false")
             kwargs["keep_uploads"] = value in {"true", "1"}
+        if env.get("VG_MAX_LIVE_SECONDS"):
+            try:
+                kwargs["max_live_seconds"] = int(env["VG_MAX_LIVE_SECONDS"])
+            except ValueError:
+                raise SettingsError(f"VG_MAX_LIVE_SECONDS must be a number, got {env['VG_MAX_LIVE_SECONDS']!r}") from None
+        if env.get("VG_MAX_LIVE_SESSIONS"):
+            try:
+                kwargs["max_live_sessions"] = int(env["VG_MAX_LIVE_SESSIONS"])
+            except ValueError:
+                raise SettingsError(f"VG_MAX_LIVE_SESSIONS must be a number, got {env['VG_MAX_LIVE_SESSIONS']!r}") from None
         return cls(**kwargs)

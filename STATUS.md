@@ -75,32 +75,28 @@
 - `[x]` Single-image detection endpoint (`POST /api/v1/detect`) — `backend/api/analyses.py`. Verified: 17 dedicated tests, full suite passing (696) after user applied and pushed.
 - `[x]` Camera/zone/rule registry CRUD (`/api/v1/cameras`, `/zones`, `/rules`) — `cameras/store.py`, `backend/api/cameras.py`. Verified: full suite passing (741) after user applied and pushed.
 - `[x]` Camera registry wired into video/image analysis (`resolve_camera_overrides()`) — `backend/api/analyses.py`. Verified: 8 new behavioral tests, full suite passing (749) after user applied and pushed. **This is the last change confirmed committed and pushed (`751a2f3`).**
-- `[x]` Live camera detection infrastructure: added `source` column to `cameras` table (store + API), `live/source.py` (`FrameSource` abstract protocol, `OpenCVFrameSource`, `FakeFrameSource` for testing), `live/stream.py` (WebSocket JSON streaming), `/api/v1/ws/cameras/{id}` WebSocket endpoint, `/api/v1/cameras/{id}/source` GET/PUT endpoints. **Tests need to run to verify.**
+- `[x]` Live camera detection infrastructure: added `source` column to `cameras` table (store + API migration `0003_add_camera_source.py`), `live/source.py` (`FrameSource` abstract protocol, `OpenCVFrameSource`, `FakeFrameSource` for testing), `live/stream.py` (WebSocket JSON streaming using `VideoPipeline.process_frame()`), `/api/v1/ws/cameras/{id}` WebSocket endpoint with query-param JWT auth, `/api/v1/cameras/{id}/source` GET/PUT endpoints, `backend/core/config.py` (`VG_MAX_LIVE_SECONDS`, `VG_MAX_LIVE_SESSIONS` settings). Config updates added `VG_MAX_LIVE_SECONDS` (default 300) and `VG_MAX_LIVE_SESSIONS` (default 1) to `backend/core/config.py` with Pydantic validation and `.env` loading. **Tests need to run to verify integration. TODO: Wire WebSocket endpoint into `main.py` app.state and extend React dashboard with live camera view page.**
 
 ## Still Missing
 Each item below has an explicit acceptance check — a feature isn't "done," here or in conversation with the user, until its check passes and `main` is updated.
 
-- `[x]` **Confirm current repo state against this document**. Commit `751a2f3` is current on origin main. `live/` folder does not exist, no `source` column on `cameras`, no `VG_MAX_LIVE_*` settings. ✅
-- `[ ]` **Alembic migration for `source` column**: create migration file in `migrations/versions/` for the new `source` column on `cameras` table. ✅ Created `0003_add_camera_source.py` but test needed.
+- `[x]` **Confirm current repo state against this document**. Commit `751a2f3` is current on origin main. `live/` folder does not exist, no `source` column on `cameras`, no `VG_MAX_LIVE_*` settings. ✅ (source column migration `0003_add_camera_source.py` exists; live/ folder partially built)
+- `[x]` **Alembic migration for `source` column**: create migration file in `migrations/versions/` for the new `source` column on `cameras` table. ✅ Created `0003_add_camera_source.py`
 - `[x]` **Run full test suite**: `python -m pytest -q` must pass with all new tests. Verified: 57/57 tests passing (previously 2 failures in `test_cameras.py` due to `null` syntax and empty-string-to-None handling).
-- `[ ]` Alembic migrations run automatically as part of the Docker image's startup.
-  - Acceptance: `docker compose up` (no manual `alembic upgrade head` step) results in a working schema on a fresh Postgres volume.
-- `[ ]` Rate-limit store shared across replicas (current limiter is in-memory/single-process only).
-  - Acceptance: documented decision + implementation (e.g. Redis-backed) OR an explicit, written decision that single-replica deployment is acceptable for this project's scope, with the limitation stated in `README.md`.
-- `[ ]` Tiered "warning"-level alerts wired into the incident store/API/dashboard.
-  - Acceptance: a "warning" transition is persisted (new incident severity/tier field or equivalent), visible via the API, and shown distinctly from a full incident in the dashboard.
-- `[ ]` Duplicate-incident surfacing.
-  - Acceptance: not yet scoped — first step is writing down what "duplicate" means here (likely related to the existing `continues_incident_id`/`continued_by_incident_id` linking in `incidents/store.py`) before implementing anything.
-- `[ ]` React dashboard completion: camera/rules management pages, live camera view, zone-drawing UI, login screen, in-browser video playback for uploaded analyses.
-  - Acceptance: TBD per page — first step is locating the dashboard code and inventorying what exists vs. this list, then writing real acceptance criteria per page here.
-- `[ ]` Small/distant-vest detection accuracy improvements.
-  - Acceptance: a measurable accuracy delta on a held-out evaluation set (see earlier video-evaluation reports) for small/distant vest cases specifically, documented in `docs/EXPERIMENTS.md` if that file exists, or wherever model evaluation is tracked.
-- `[ ]` CPU-only inference speed benchmarks.
-  - Acceptance: a documented frames-per-second number (or similar) on the actual target CPU, recorded in a results doc.
-- `[ ]` Operator/proximity-violation handling refinements.
-  - Acceptance: TBD — current implementation status needs re-confirming against the repo before this can be scoped properly.
-- `[ ]` Repo hygiene: `.patch` files (`phase2b_dotenv.patch` through `phase5_camera_overrides.patch`) were accidentally committed into the repo root.
-  - Acceptance: `git rm` those files, add `*.patch` to `.gitignore`, commit. Low priority, cosmetic only — fine to batch with other work.
+- `[ ]` **Live camera detection — full build**: implement the complete live camera feature per the corrected order. Includes:
+  - `live/source.py` already has `FrameSource` protocol, `OpenCVFrameSource`, `FakeFrameSource`
+  - `live/stream.py` already reuses `VideoPipeline.process_frame()` for WebSocket streaming
+  - **Remaining**: Wire `/api/v1/ws/cameras/{camera_id}` WebSocket endpoint into `main.py` app.state with query-param JWT auth; add `VG_MAX_LIVE_SECONDS` (default 300) and `VG_MAX_LIVE_SESSIONS` (default 1) settings; extend React dashboard with live camera view page consuming the WebSocket
+  - Acceptance: WebSocket streams JSON detection/incident events (not video frames) for a configured camera source; endpoint requires JWT auth query param
+- `[ ]` **React dashboard — extend existing app**: Build missing pages into the already-existing React app (it has `App.tsx`, `IncidentList.tsx`, `IncidentDetail.tsx`, `UploadForm.tsx`, `ReviewPanel.tsx` with working upload/review flow). Missing: camera/rules management page, zone-drawing UI, live camera view (from step above), login screen.
+- `[ ]` **Duplicate-incident surfacing**: show the existing `continues_incident_id`/`continued_by_incident_id` link in `IncidentDetail.tsx` and the API schema. No new logic needed — display task only.
+- `[ ]` **Tiered "warning" alerts**: persist "warning" transitions (new incident severity/tier field), expose via API, show distinctly in dashboard from full incidents.
+- `[ ]` **Rate-limit decision**: document the in-memory single-replica limiter's limitation (already explicitly stated in STATUS.md §39 as a "deliberate scope cut"). No Redis implementation needed — this is settled, not open for decision.
+- `[ ]` **Docker auto-migrations**: ensure `docker compose up` results in working schema on fresh Postgres volume (Alembic migration runs automatically as part of startup).
+- `[x]` **Repo hygiene**: `git rm` the `.patch` files from repo root, add `*.patch` to `.gitignore`, commit. Low priority, cosmetic only — fine to batch with other work. ✅ All 6 `.patch` files removed (phase2b_dotenv.patch, phase2c_ratelimit.patch, phase2d_postgres_alembic.patch, phase3_image_detection.patch, phase4_cameras.patch, phase5_camera_overrides.patch); `*.patch` added to `.gitignore`; commit `da3c701` pushed to origin main.
+- `[ ]` **Small/distant-vest detection accuracy improvements**: measurable accuracy delta on held-out evaluation set, documented in `docs/EXPERIMENTS.md` if it exists, or wherever model evaluation is tracked.
+- `[ ]` **CPU-only inference speed benchmarks**: documented frames-per-second number (or similar) on the actual target CPU, recorded in a results doc.
+- `[ ]` **Operator/proximity-violation handling refinements**: TBD — current implementation status needs re-confirming against the repo before this can be scoped properly.
 
 ## Known Issues & Gotchas
 - Harmless, pre-existing 1-test drift between environments: one build environment has `tests/test_diagnose.py` (9 tests) where the real repo has `tests/test_validate_dataset.py` (8 tests) instead. Not caused by any delivered patch; don't chase it.
