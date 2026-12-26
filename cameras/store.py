@@ -55,6 +55,7 @@ class CameraRow(Base):
     id: Mapped[str] = mapped_column(String(120), primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    source: Mapped[str | None] = mapped_column(String(500), nullable=True)
     work_area: Mapped[list | None] = mapped_column(JSON, nullable=True)
     zones: Mapped[list] = mapped_column(JSON, default=list)
     safety_config: Mapped[dict | None] = mapped_column(JSON, nullable=True)
@@ -67,6 +68,7 @@ class CameraRecord:
     id: str
     name: str
     enabled: bool
+    source: str | None
     work_area: list | None
     zones: list[dict[str, Any]]
     safety_config: dict[str, Any] | None
@@ -76,7 +78,7 @@ class CameraRecord:
 
 def _record(row: CameraRow) -> CameraRecord:
     return CameraRecord(
-        id=row.id, name=row.name, enabled=row.enabled,
+        id=row.id, name=row.name, enabled=row.enabled, source=row.source,
         work_area=row.work_area, zones=list(row.zones or []), safety_config=row.safety_config,
         created_at=_aware(row.created_at), updated_at=_aware(row.updated_at),  # type: ignore[arg-type]
     )
@@ -101,11 +103,11 @@ class CameraStore:
 
     # ---- registry
 
-    def create(self, camera_id: str, *, name: str, enabled: bool = True) -> CameraRecord:
+    def create(self, camera_id: str, *, name: str, enabled: bool = True, source: str | None = None) -> CameraRecord:
         with self._session() as session, session.begin():
             if session.get(CameraRow, camera_id) is not None:
                 raise CameraAlreadyExists(camera_id)
-            row = CameraRow(id=camera_id, name=name, enabled=enabled)
+            row = CameraRow(id=camera_id, name=name, enabled=enabled, source=source)
             session.add(row)
             session.flush()
             return _record(row)
@@ -119,18 +121,29 @@ class CameraStore:
             rows = session.scalars(select(CameraRow).order_by(CameraRow.id))
             return [_record(r) for r in rows]
 
-    def update(self, camera_id: str, *, name: str | None = None, enabled: bool | None = None) -> CameraRecord:
+    def update(self, camera_id: str, *, name: str | None = None, enabled: bool | None = None,
+               source: str | None = None) -> CameraRecord:
         with self._session() as session, session.begin():
             row = self._row(session, camera_id)
             if name is not None:
                 row.name = name
             if enabled is not None:
                 row.enabled = enabled
+            if source is not None:
+                row.source = source
             return _record(row)
 
     def delete(self, camera_id: str) -> None:
         with self._session() as session, session.begin():
             session.delete(self._row(session, camera_id))
+
+    # ---- source (live camera)
+
+    def set_source(self, camera_id: str, *, source: str | None) -> CameraRecord:
+        with self._session() as session, session.begin():
+            row = self._row(session, camera_id)
+            row.source = source
+            return _record(row)
 
     # ---- zones and rules (each already validated by the caller -- see module docstring)
 

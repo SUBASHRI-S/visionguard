@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend import __version__
-from backend.api.routes import api, public
+from backend.api.routes import api, public, ws
 from backend.core.config import Settings, SettingsError
 from backend.core.ratelimit import RateLimiter
 from cameras.store import CameraStore
@@ -95,4 +95,5 @@ def create_app(settings: Settings | None = None, *, detector_factory=None) -> Fa
                        allow_headers=["Authorization", "Content-Type"])
     app.include_router(public)
     app.include_router(api)
+    app.include_router(ws)
     return app

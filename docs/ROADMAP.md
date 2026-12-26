@@ -204,12 +204,13 @@ test split, and only the replay gate on real video told them apart.
 6. **API completion.** Done: video analysis jobs, model information, shared pipeline factory, admin login, login
    rate limiting, loading settings from `.env`, PostgreSQL through Alembic migrations, single-image detection, the
    camera/zone/rule registry, and having the video/image endpoints actually use a registered camera's saved zones
-   and rule overrides (see "Done this week" above). Still to do: live updates (WebSocket), running migrations
+   and rule overrides (see "Done this week" above). Still to do: running migrations
    automatically as part of the Docker image's start-up, a rate-limit store shared across replicas if this is
    ever run as more than one process.
 7. **Dashboard completion.** Done: Analyse page, Review queue, Overview page, a start page explaining the product.
-   Still to do: in-browser video playback of the result (needs H.264), live view, zone drawing, camera and rules pages,
+   Still to do: in-browser video playback of the result (needs H.264), live camera view, zone drawing, camera and rules pages,
    a login screen.
+8. **Live camera detection.** Done: `source` column on `cameras`, `live/source.py` (FrameSource protocol, OpenCVFrameSource, FakeFrameSource for tests), `live/stream.py` (WebSocket JSON streaming), `/api/v1/ws/cameras/{id}` WebSocket endpoint, `/api/v1/cameras/{id}/source` GET/PUT endpoints. **Tests need to run to verify.** Alembic migration for the `source` column needs to be created and tested.
 8. **Alerts.** Notification when an incident opens (e-mail or webhook), with quiet hours and a repeat limit.
 9. **Operations.** Evidence retention with automatic deletion, optional face blurring on saved pictures, structured
     logs, a deployment guide, publishing the Docker images.

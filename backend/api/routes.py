@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from backend import __version__
 from backend.api.analyses import router as analyses_router
-from backend.api.cameras import router as cameras_router
+from backend.api.cameras import router as cameras_router, ws_router as cameras_ws_router
 from backend.api.schemas import (Health, IncidentDetail, IncidentPage, Status, StatusUpdate, detail_from,
                                  summary_from)
 from backend.core.auth import AuthError, decode_jwt, encode_jwt, verify_password
@@ -96,6 +96,11 @@ public.include_router(auth_router)  # logging in must not itself require a token
 api = APIRouter(prefix="/api/v1", dependencies=[Depends(require_auth)])
 api.include_router(analyses_router)  # same prefix and the same auth check as every other endpoint
 api.include_router(cameras_router)  # same, for the camera/zone/rule registry
+
+# Live-camera WebSocket does its own query-param JWT auth (?token=) since browsers
+# can't set custom headers on a WebSocket, so it is mounted without require_auth.
+ws = APIRouter(prefix="/api/v1")
+ws.include_router(cameras_ws_router)
 
 
 def _utc(value: datetime | None) -> datetime | None:

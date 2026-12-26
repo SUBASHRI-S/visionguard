@@ -181,11 +181,15 @@ CameraId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{
 
 class CameraIn(BaseModel):
     """A new camera. ``id`` is the stable identifier used in URLs and in ``camera_id`` on video and
-    image uploads -- letters, digits, ``_`` and ``-`` only, so it is always safe in a path."""
+    image uploads -- letters, digits, ``_`` and ``-`` only, so it is always safe in a path.
+
+    ``source`` is optional: a webcam index (0, 1, ...) or RTSP/HTTP URL for live camera detection.
+    """
 
     id: CameraId
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     enabled: bool = True
+    source: Annotated[str | None, StringConstraints(max_length=500)] = None
 
 
 class CameraUpdate(BaseModel):
@@ -194,12 +198,14 @@ class CameraUpdate(BaseModel):
 
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
     enabled: bool | None = None
+    source: Annotated[str | None, StringConstraints(max_length=500)] = None
 
 
 class CameraOut(BaseModel):
     id: str
     name: str
     enabled: bool
+    source: str | None
     work_area: list[list[float]] | None
     zones: list[dict[str, Any]]
     safety_config: dict[str, Any] | None

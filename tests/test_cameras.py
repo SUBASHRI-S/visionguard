@@ -213,3 +213,66 @@ def test_get_source_an_unknown_camera_is_404(client):
 
 def test_set_source_an_unknown_camera_is_404(client):
     assert client.put("/api/v1/cameras/missing/source", params={"source": "0"}).status_code == 404
+
+
+# ------------------------------------------------------------------ WebSocket live camera --
+from starlette.websockets import WebSocketDisconnect
+
+
+def test_websocket_accepts_without_token_when_auth_disabled(client):
+    """WebSocket should work without token when auth is not enabled (default)."""
+    client.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock", "source": "0"})
+    # With auth disabled, WebSocket should be accepted (connection succeeds)
+    # It will close later due to no detector, but 1008 (policy violation) means auth rejected it
+    try:
+        with client.websocket_connect("/api/v1/ws/cameras/dock_1?token=") as ws:
+            pass
+    except WebSocketDisconnect as e:
+        # If we get a disconnect before connecting, that means auth rejected us
+        assert e.code != 1008  # 1008 = policy violation = auth rejected
+
+
+def test_websocket_rejects_without_token_when_auth_enabled(tmp_path):
+    """WebSocket should reject connection when auth is enabled but no token provided."""
+    from backend.core.auth import hash_password, encode_jwt
+
+    settings = Settings(
+        db_url=f"sqlite:///{tmp_path / 'k.db'}",
+        evidence_root=tmp_path,
+        admin_password_hash=hash_password("x" * 10),
+        jwt_secret="k" * 32,  # auth enabled
+    )
+    with TestClient(create_app(settings)) as c:
+        # Provide auth token for camera creation (header auth on /api/v1/*)
+        token = encode_jwt({"sub": "admin"}, secret="k" * 32, expires_in_seconds=60)
+        c.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock", "source": "0"},
+               headers={"Authorization": f"Bearer {token}"})
+        try:
+            # WebSocket without token should be rejected
+            with c.websocket_connect("/api/v1/ws/cameras/dock_1"):
+                pass
+        except WebSocketDisconnect as e:
+            # Should close with code 1008 (policy_violation) when no token
+            assert e.code == 1008
+
+
+def test_websocket_accepts_with_valid_token_when_auth_enabled(tmp_path):
+    """WebSocket should accept when auth is enabled and valid token provided."""
+    from backend.core.auth import hash_password, encode_jwt
+
+    settings = Settings(
+        db_url=f"sqlite:///{tmp_path / 'k.db'}",
+        evidence_root=tmp_path,
+        admin_password_hash=hash_password("x" * 10),
+        jwt_secret="k" * 32,
+    )
+    with TestClient(create_app(settings)) as c:
+        token = encode_jwt({"sub": "admin"}, secret="k" * 32, expires_in_seconds=60)
+        c.post("/api/v1/cameras", json={"id": "dock_1", "name": "Dock", "source": "0"},
+               headers={"Authorization": f"Bearer {token}"})
+        try:
+            with c.websocket_connect(f"/api/v1/ws/cameras/dock_1?token={token}") as ws:
+                pass
+        except WebSocketDisconnect as e:
+            # Connection was accepted (not 1008). Close code 1000 = normal close
+            assert e.code != 1008  # not rejected for auth

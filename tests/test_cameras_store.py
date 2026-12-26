@@ -16,6 +16,7 @@ def store():
 def test_create_and_get(store):
     created = store.create("dock_1", name="Loading dock 1")
     assert created.id == "dock_1" and created.name == "Loading dock 1" and created.enabled is True
+    assert created.source is None
     assert created.work_area is None and created.zones == [] and created.safety_config is None
     fetched = store.get("dock_1")
     assert fetched == created
@@ -46,9 +47,9 @@ def test_list_is_ordered_by_id(store):
 def test_update_changes_only_the_given_fields(store):
     store.create("dock_1", name="Loading dock 1")
     updated = store.update("dock_1", name="Renamed")
-    assert updated.name == "Renamed" and updated.enabled is True
+    assert updated.name == "Renamed" and updated.enabled is True and updated.source is None
     updated = store.update("dock_1", enabled=False)
-    assert updated.name == "Renamed" and updated.enabled is False
+    assert updated.name == "Renamed" and updated.enabled is False and updated.source is None
 
 
 def test_update_raises_for_an_unknown_id(store):
@@ -102,6 +103,25 @@ def test_set_rules_stores_and_clears_the_safety_config(store):
 def test_set_rules_raises_for_an_unknown_id(store):
     with pytest.raises(CameraNotFound):
         store.set_rules("missing", safety_config=None)
+
+
+# -- source (live camera) --
+
+def test_set_source_stores_and_clears_it(store):
+    store.create("dock_1", name="Loading dock 1")
+    updated = store.set_source("dock_1", source="0")
+    assert updated.source == "0"
+    cleared = store.set_source("dock_1", source=None)
+    assert cleared.source is None
+
+def test_set_source_raises_for_an_unknown_id(store):
+    with pytest.raises(CameraNotFound):
+        store.set_source("missing", source="rtsp://example.com/stream")
+
+
+def test_create_with_source(store):
+    created = store.create("dock_1", name="Dock 1", source="0")
+    assert created.source == "0"
 
 
 def test_create_schema_is_idempotent(store):

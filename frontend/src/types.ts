@@ -19,6 +19,8 @@ export interface IncidentSummary {
   uncertain_frames: number;
   created_at: string;
   updated_at: string;
+  continues_incident_id?: number | null;
+  continued_by_incident_id?: number | null;
 }
 
 export interface HistoryEntry {
@@ -39,6 +41,10 @@ export interface IncidentDetail extends IncidentSummary {
   details: Record<string, unknown>;
   history: HistoryEntry[];
   evidence: EvidenceLink[];
+  /** ID of the incident this one continues (for duplicate tracking). */
+  continues_incident_id?: number | null;
+  /** ID of the incident that continues this one. */
+  continued_by_incident_id?: number | null;
 }
 
 export interface IncidentPage {

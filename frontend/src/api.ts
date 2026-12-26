@@ -15,6 +15,33 @@ export interface ApiSettings {
   apiKey: string;
 }
 
+export interface CameraSourceInfo {
+  id: string;
+  source: string | null;
+}
+
+export interface LiveFrameEvent {
+  type: "frame";
+  frame_index: number;
+  timestamp: number;
+  detections: Array<{class: string; confidence: number; box: [number, number, number, number]}>;
+  persons: Array<{person_index: number; track_id?: number; helmet: string; vest: string; is_operator: boolean}>;
+  violations: Array<{rule_id: string; outcome: string; severity: string; person_index: number; details: Record<string, unknown>}>;
+  timings_ms: Record<string, number>;
+}
+
+export interface LiveDataEvent {
+  type: "frame" | "done" | "error";
+  error?: string;
+  frames_processed?: number;
+  frame_index?: number;
+  timestamp?: number;
+  detections?: LiveFrameEvent["detections"];
+  persons?: LiveFrameEvent["persons"];
+  violations?: LiveFrameEvent["violations"];
+  timings_ms?: LiveFrameEvent["timings_ms"];
+}
+
 export const DEFAULT_BASE_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 const STORAGE_KEY = "visionguard.api";
 
@@ -199,5 +226,25 @@ export const api = {
     }
     if (!response.ok) throw new ApiError(response.status === 401 ? "unauthorized" : "not_found", "Picture not available.", response.status);
     return response.blob();
+  },
+  /** Connect to live camera WebSocket. Returns the WebSocket instance for event handling. */
+  liveCamera(
+    settings: ApiSettings,
+    cameraId: string,
+    onEvent: (event: LiveDataEvent) => void,
+    onError: (error: Error) => void,
+  ): WebSocket {
+    const wsUrl = url(settings, `/api/v1/ws/cameras/${cameraId}`, { token: settings.apiKey });
+    const ws = new WebSocket(wsUrl);
+    ws.onmessage = (msg) => {
+      try {
+        const event = JSON.parse(msg.data) as LiveDataEvent;
+        onEvent(event);
+      } catch {
+        /* ignore malformed messages */
+      }
+    };
+    ws.onerror = (e) => onError(new Error("WebSocket error"));
+    return ws;
   },
 };

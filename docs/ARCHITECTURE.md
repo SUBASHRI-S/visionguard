@@ -183,15 +183,16 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
 
 ## 9. Database schema
 
-- `cameras` (id, name, enabled, work_area_json, zones_json, safety_config_json, created_at, updated_at) — built
+- `cameras` (id, name, enabled, source, work_area_json, zones_json, safety_config_json, created_at, updated_at) — built
   as one table, not the three (`cameras`/`zones`/`rule_configs`) first sketched here: a camera's zones and its
   safety-rule overrides are always read and written as one unit by `backend/api/cameras.py` (never queried by
   their contents), and `SafetyEngine.from_config` already expects `ppe`/`zone`/`proximity` thresholds as one
   mapping, not one row per rule, so three normalised tables would only add joins with nothing to query them by.
   `safety_config_json` holds exactly the shape `SafetyEngine.from_config` validates (`enabled_rules`, `ppe`,
   `zone`, `proximity` — the same as `experiments/safety/chosen.yaml`); `null` means "use the server's default
-  safety configuration for this camera", not "no rules". A camera is a convenience, not a requirement: the
-  video and image analysis endpoints still accept `work_area`/`zones` directly on every request, and a
+  safety configuration for this camera", not "no rules". 
+  `source` is an optional webcam index (0, 1, ...) or RTSP/HTTP URL for live camera detection via WebSocket; `null` means no live source.
+  A camera is a convenience, not a requirement: the video and image analysis endpoints still accept `work_area`/`zones` directly on every request, and a
   request's own values always win — a camera's saved zones apply only when the request supplies neither.
   A camera's saved rule override, if any, always applies, since there is no per-request way to supply one
   directly. An unregistered `camera_id` behaves exactly as if the registry didn't exist (`resolve_camera_overrides`
@@ -215,7 +216,9 @@ Two states are kept apart (D17). `active` says whether the violation is still ha
 | POST | `/api/v1/analyses/{id}/cancel` | Stop a job (built) |
 | GET | `/api/v1/analyses/{id}/video` | Annotated video of a finished job (built) |
 | GET | `/api/v1/model` | Weights fingerprint, size, limits (built; the `/models` registry below is not) |
-| WS | `/api/v1/ws/camera/{camera_id}` | Frames in; detections, tracks, incidents out (not built) |
+| WS | `/api/v1/ws/cameras/{camera_id}` | Live camera JSON streaming (built, uses query-param JWT auth) |
+| GET | `/api/v1/cameras/{id}/source` | Get webcam index or RTSP URL for a camera |
+| PUT | `/api/v1/cameras/{id}/source` | Set webcam index or RTSP URL for a camera |
 | GET/POST, PATCH/DELETE | `/api/v1/cameras`, `/api/v1/cameras/{id}` | Camera registry (built) |
 | GET/PUT | `/api/v1/cameras/{id}/zones` | Zone configuration (built; read by `/api/v1/analyses` and `/api/v1/detect` as a fallback when a request supplies none) |
 | GET/PUT | `/api/v1/cameras/{id}/rules` | Rule overrides (built; always applied by `/api/v1/analyses` and `/api/v1/detect` for a registered camera) |

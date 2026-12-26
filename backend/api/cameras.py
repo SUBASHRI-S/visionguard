@@ -9,7 +9,7 @@ Rules this file enforces (each has a test):
   (``safety.zones.Zone``), so a camera can never be saved with data those endpoints would reject;
 * a safety-rule override is validated with the same ``SafetyEngine.from_config`` the app itself
   uses to build its rules, so a camera can never be saved with rules the app could not actually run;
-* every route requires auth, the same as the rest of the API (mounted under ``api``, not ``public``).
+* every route except the WebSocket endpoint requires auth (mounted under ``api``, not ``public``).
 * WebSocket endpoint streams JSON detection events (not video frames) with query-param JWT auth.
 """
 from __future__ import annotations
@@ -27,6 +27,11 @@ from safety.zones import Zone, ZoneError
 MAX_ZONES = 20
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
+
+# WebSocket live-camera endpoint lives on its own router: browsers can't set custom
+# headers on a WebSocket, so it does its own query-param JWT auth (?token=) and must
+# not sit behind the header-based require_auth applied to every /api/v1 route.
+ws_router = APIRouter(prefix="/ws/cameras", tags=["cameras"])
 
 
 def get_cameras(request: Request) -> CameraStore:
@@ -174,33 +179,22 @@ def set_source(camera_id: str, source: Annotated[str | None, Query(max_length=50
 
 # -- WebSocket streaming endpoint for live camera detection --
 
-def get_settings(request: Request):
-    return request.app.state.settings
 
-
-def get_worker(request: Request):
-    worker = getattr(request.app.state, "worker", None)
-    if worker is None:
-        raise HTTPException(status_code=503, detail="live camera not enabled (set VG_WEIGHTS)")
-    return worker
-
-
-@router.websocket("/{camera_id}/ws")
+@ws_router.websocket("/{camera_id}")
 async def ws_camera(
     websocket: WebSocket,
     camera_id: str,
-    request: Request,
     token: Annotated[str | None, Query()] = None,
-    settings=Depends(get_settings),
 ):
     """WebSocket endpoint streaming JSON detection/incident events for a live camera.
 
     Uses query-param JWT auth (?token=...) since browsers can't set WebSocket headers.
     Streams structured JSON events (detections, violations, incident transitions), not video frames.
     """
+    settings = websocket.app.state.settings
     # Check auth if enabled
     if settings.auth_enabled:
-        if token is None:
+        if not token:
             await websocket.close(code=1008)  # Policy violation
             return
         from backend.core.auth import decode_jwt, AuthError
@@ -210,7 +204,7 @@ async def ws_camera(
             await websocket.close(code=1008)
             return
 
-    cameras: CameraStore = request.app.state.cameras
+    cameras: CameraStore = websocket.app.state.cameras
     try:
         record = cameras.get(camera_id)
     except CameraNotFound:
@@ -226,7 +220,10 @@ async def ws_camera(
         return
 
     await websocket.accept()
-    worker = get_worker(request)
+    worker = websocket.app.state.worker
+    if worker is None:
+        await websocket.close(code=1008)
+        return
 
     from live.source import OpenCVFrameSource
     from live.stream import LiveStream
@@ -239,7 +236,8 @@ async def ws_camera(
         safety_config=record.safety_config,
         zones=tuple(Zone.from_dict(z) for z in record.zones),
         work_area=Zone.from_dict(record.work_area) if record.work_area else None,
-        max_seconds=300,  # default
+        max_seconds=settings.max_live_seconds,
+        max_sessions=settings.max_live_sessions,
     )
 
     try:
