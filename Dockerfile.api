@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir -r requirements-backend.txt
 COPY backend ./backend
 COPY incidents ./incidents
 COPY safety ./safety
+COPY pipeline ./pipeline
+COPY live ./live
 COPY jobs ./jobs
 COPY cameras ./cameras
 COPY migrations ./migrations

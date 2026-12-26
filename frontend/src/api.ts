@@ -42,7 +42,7 @@ export interface LiveDataEvent {
   timings_ms?: LiveFrameEvent["timings_ms"];
 }
 
-export const DEFAULT_BASE_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
+export const DEFAULT_BASE_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8001";
 const STORAGE_KEY = "visionguard.api";
 
 export class ApiError extends Error {
@@ -244,7 +244,7 @@ export const api = {
         /* ignore malformed messages */
       }
     };
-    ws.onerror = (e) => onError(new Error("WebSocket error"));
+    ws.onerror = (_e) => onError(new Error("WebSocket error"));
     return ws;
   },
 };

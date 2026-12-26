@@ -1,5 +1,19 @@
 ﻿export type Status = "open" | "acknowledged" | "resolved" | "false_positive";
 
+export type CameraSource = string | null;
+
+export interface CameraOut {
+  id: string;
+  name: string;
+  enabled: boolean;
+  source: CameraSource;
+  work_area: any[] | null;
+  zones: any[];
+  safety_config: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface IncidentSummary {
   id: number;
   run_id: string;
@@ -8,6 +22,7 @@ export interface IncidentSummary {
   track_id: number;
   episode: number;
   severity: string;
+  tier: string | null;
   status: Status;
   active: boolean;
   started_s: number;

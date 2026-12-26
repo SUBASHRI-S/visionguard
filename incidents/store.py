@@ -32,6 +32,9 @@ from sqlalchemy.pool import StaticPool
 from incidents.temporal import Transition
 
 STATUSES = ("open", "acknowledged", "resolved", "false_positive")
+# Tier indicates the severity level: "warning" (brief PPE lapse, reached warn_after_frames but not open_after_frames)
+# "violation" (full incident, reached open_after_frames)
+TIERS = ("warning", "violation")
 ALLOWED_STATUS_CHANGES: dict[str, set[str]] = {
     "open": {"acknowledged", "resolved", "false_positive"},
     "acknowledged": {"resolved", "false_positive"},
@@ -79,6 +82,7 @@ class IncidentRow(Base):
     track_id: Mapped[int] = mapped_column(Integer)
     episode: Mapped[int] = mapped_column(Integer)
     severity: Mapped[str] = mapped_column(String(20))
+    tier: Mapped[str | None] = mapped_column(String(20), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="open", index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     started_s: Mapped[float] = mapped_column(Float)
@@ -135,6 +139,7 @@ class IncidentRecord:
     track_id: int
     episode: int
     severity: str
+    tier: str | None  # "warning" or "violation"; None when not set
     status: str
     active: bool
     started_s: float
@@ -166,7 +171,7 @@ def _record(row: IncidentRow, *, detail: bool) -> IncidentRecord:
         evidence = tuple({"kind": e.kind, "path": e.path} for e in row.evidence)
     return IncidentRecord(
         id=row.id, run_id=row.run_id, camera_id=row.camera_id, rule_id=row.rule_id, track_id=row.track_id,
-        episode=row.episode, severity=row.severity, status=row.status, active=row.active, started_s=row.started_s,
+        episode=row.episode, severity=row.severity, tier=row.tier, status=row.status, active=row.active, started_s=row.started_s,
         started_frame=row.started_frame, opened_s=row.opened_s, last_violation_s=row.last_violation_s,
         ended_s=row.ended_s, end_reason=row.end_reason, violating_frames=row.violating_frames,
         uncertain_frames=row.uncertain_frames, details=dict(row.details or {}),
@@ -279,6 +284,8 @@ class IncidentStore:
                 row.last_violation_s = t.event.timestamp
                 row.violating_frames, row.uncertain_frames = t.violating_frames, t.uncertain_frames
                 row.events.append(IncidentEventRow(kind="ended", note=t.reason or ""))
+            # Set tier from transition
+            row.tier = t.tier
             if evidence_path and not any(e.path == evidence_path for e in row.evidence):
                 row.evidence.append(EvidenceRow(kind=t.kind, path=evidence_path))
             row.updated_at = _utcnow()

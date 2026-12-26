@@ -101,6 +101,7 @@ export function IncidentList({ settings, selectedId, refreshKey, onError }: Prop
                 <span className="row__meta">
                   {i.camera_id} Â· person {i.track_id} Â· at {clock(i.started_s)}
                   {span !== null && ` Â· ${duration(span)}`}
+                  {i.tier && <span style={{color: i.tier === 'warning' ? 'orange' : 'red'}}>{i.tier}</span>}
                 </span>
                 <span className="row__status">{STATUS_LABEL[i.status]}</span>
               </a>

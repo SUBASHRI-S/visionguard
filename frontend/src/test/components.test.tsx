@@ -7,7 +7,7 @@ import { ReviewPanel } from "../components/ReviewPanel";
 import type { IncidentDetail, IncidentSummary } from "../types";
 
 const summary: IncidentSummary = {
-  id: 7, run_id: "run1", camera_id: "cam1", rule_id: "no_helmet", track_id: 3, episode: 1, severity: "high",
+  id: 7, run_id: "run1", camera_id: "cam1", rule_id: "no_helmet", track_id: 3, episode: 1, severity: "high", tier: "violation",
   status: "open", active: false, started_s: 2, opened_s: 5, last_violation_s: 4, ended_s: 7,
   end_reason: "cleared", violating_frames: 20, uncertain_frames: 2, created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z",
 };

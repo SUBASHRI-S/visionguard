@@ -5,12 +5,14 @@ export type Route =
   | { page: "home" }
   | { page: "incident"; id: number }
   | { page: "stats" }
-  | { page: "analyze"; jobId: string | null };
+  | { page: "analyze"; jobId: string | null }
+  | { page: "cameras" };
 
 export function parseHash(hash: string): Route {
   const m = /^#\/incidents\/(\d+)$/.exec(hash);
   if (m) return { page: "incident", id: Number(m[1]) };
   if (hash === "#/stats") return { page: "stats" };
+  if (hash === "#/cameras") return { page: "cameras" };
   const a = /^#\/analyze(?:\/([0-9a-f]{12}))?$/.exec(hash);
   if (a) return { page: "analyze", jobId: a[1] ?? null };
   return { page: "home" };

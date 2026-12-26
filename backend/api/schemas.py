@@ -19,6 +19,7 @@ class IncidentSummary(BaseModel):
     track_id: int
     episode: int
     severity: str
+    tier: str | None = None  # "warning" or "violation"; None when not set
     status: Status
     active: bool
     started_s: float

@@ -1,6 +1,7 @@
 ﻿import { useCallback, useState } from "react";
 import { loadSettings, saveSettings, type ApiSettings } from "./api";
 import { AnalyzePage } from "./components/AnalyzePage";
+import { CameraManagement } from "./components/CameraManagement";
 import { IncidentDetail } from "./components/IncidentDetail";
 import { IncidentList } from "./components/IncidentList";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -43,6 +44,7 @@ export default function App() {
           <a href="#/" aria-current={route.page === "home" || route.page === "incident" ? "page" : undefined}>Review</a>
           <a href="#/analyze" aria-current={route.page === "analyze" ? "page" : undefined}>Check a video</a>
           <a href="#/stats" aria-current={route.page === "stats" ? "page" : undefined}>Overview</a>
+          <a href="#/cameras" aria-current={route.page === "cameras" ? "page" : undefined}>Cameras</a>
         </nav>
         <button type="button" className="btn btn--quiet" onClick={() => setShowSettings(true)}>Connection</button>
       </header>
@@ -78,6 +80,7 @@ export default function App() {
             <AnalyzePage settings={settings} jobId={route.jobId} onIncidentsChanged={() => setRefreshKey((k) => k + 1)} />
           )}
           {route.page === "home" && <StartPanel settings={settings} />}
+          {route.page === "cameras" && <CameraManagement settings={settings} />}
         </section>
       </main>
 

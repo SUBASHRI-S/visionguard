@@ -1,5 +1,5 @@
 # One command to run the API and the dashboard:  docker compose up --build
-#   dashboard: http://localhost:8080      API docs: http://localhost:8000/docs
+#   dashboard: http://localhost:8081      API docs: http://localhost:8001/docs
 # Incidents and pictures live in ./outputs on your machine, so they survive restarts.
 #
 # SQLite (below) is the default: no extra service, nothing to migrate, fine for one admin on one
@@ -26,12 +26,13 @@ services:
       context: .
       dockerfile: Dockerfile.api
     ports:
-      - "8000:8000"
+      - "8001:8000"
     environment:
-      VG_DB_URL: sqlite:////app/outputs/visionguard.db
+      VG_DB_URL: sqlite:///app/outputs/visionguard.db
       # VG_DB_URL: postgresql://visionguard:choose-a-real-password@db:5432/visionguard
       VG_EVIDENCE_ROOT: /app/outputs
-      VG_CORS_ORIGINS: http://localhost:8080,http://127.0.0.1:8080
+      VG_CORS_ORIGINS: http://localhost:8081,http://127.0.0.1:8081
+      VG_PERSON_WEIGHTS: "off"
       # VG_ADMIN_PASSWORD_HASH: output-of-python--m-scripts.hash_password
       # VG_JWT_SECRET: choose-32-or-more-random-characters
     volumes:
@@ -45,9 +46,9 @@ services:
       context: .
       dockerfile: Dockerfile.web
       args:
-        VITE_API_URL: http://127.0.0.1:8000
+        VITE_API_URL: http://127.0.0.1:8001
     ports:
-      - "8080:80"
+      - "8081:80"
     depends_on:
       - api
     restart: unless-stopped

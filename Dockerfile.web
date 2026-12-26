@@ -5,7 +5,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 # The address the *browser* uses to reach the API (not the container-to-container address).
-ARG VITE_API_URL=http://127.0.0.1:8000
+ARG VITE_API_URL=http://127.0.0.1:8002
 ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
