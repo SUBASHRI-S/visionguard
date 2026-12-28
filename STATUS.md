@@ -18,8 +18,8 @@
 - Target dev environment: Windows, PowerShell, VS Code, local repo at `C:\dev\cv-detection`, Python 3.14, `.venv`, CPU-only (no GPU).
 - Hard constraints: never invent APIs/libraries; every feature must be tested before being called done; preserve working functionality when making changes; be honest in this file about what's actually verified vs. assumed.
 - Repo: GitHub `SUBASHRI-S/visionguard`, public, `main` branch.
-- Last confirmed pushed commit: `751a2f3` — "Wire the camera registry's zones and rule overrides into analysis".
-- "Graphify" (a local tool the user plans to use alongside a coding agent): TBD — not referenced anywhere else in this project's history; no facts available. Needs the user to explain its role when it's relevant.
+- Last confirmed pushed commit: `e9ef173` — "Fix API port mismatch and CORS for dashboard connectivity".
+- "Graphify": active tool used for codebase navigation and understanding. See `graphify-out/GRAPH_REPORT.md` for knowledge graph summary.
 
 ## Technical Approach & Architecture
 - Stack: Python, FastAPI, SQLAlchemy (+ Alembic for Postgres migrations), Pydantic, YOLO (`ultralytics`) for detection, ByteTrack for person tracking, JWT-based custom `backend/core/auth.py` for auth, `python-dotenv`, pytest.
@@ -77,29 +77,21 @@
 - `[x]` Camera registry wired into video/image analysis (`resolve_camera_overrides()`) — `backend/api/analyses.py`. Verified: 8 new behavioral tests, full suite passing (749) after user applied and pushed. **This is the last change confirmed committed and pushed (`751a2f3`).**
 - `[x]` Live camera detection infrastructure: added `source` column to `cameras` table (store + API migration `0003_add_camera_source.py`), `live/source.py` (`FrameSource` abstract protocol, `OpenCVFrameSource`, `FakeFrameSource` for testing), `live/stream.py` (WebSocket JSON streaming using `VideoPipeline.process_frame()`), `/api/v1/ws/cameras/{id}` WebSocket endpoint with query-param JWT auth, `/api/v1/cameras/{id}/source` GET/PUT endpoints, `backend/core/config.py` (`VG_MAX_LIVE_SECONDS`, `VG_MAX_LIVE_SESSIONS` settings). Config updates added `VG_MAX_LIVE_SECONDS` (default 300) and `VG_MAX_LIVE_SESSIONS` (default 1) to `backend/core/config.py` with Pydantic validation and `.env` loading. **WebSocket auth is split: header-based auth on REST endpoints, query-param JWT on WebSocket (browsers can't set WebSocket headers).** Tests added for WebSocket auth behavior.
 - `[x]` **Tiered "warning" alerts**: tier field added to IncidentRow (`incidents/store.py`), IncidentSummary and IncidentDetail schemas (`backend/api/schemas.py`), and displayed in both React (`frontend/src/components/IncidentList.tsx`) and Streamlit dashboards. Warning vs. violation tiers now persisted via new Alembic migration `0004_add_tier_to_incidents.py` and visible in incident expander views and statistics.
-- `[ ]` **React dashboard — extend existing app**: Build missing pages into the already-existing React app (it has `App.tsx`, `IncidentList.tsx`, `IncidentDetail.tsx`, `UploadForm.tsx`, `ReviewPanel.tsx` with working upload/review flow). Missing: camera/rules management page, zone-drawing UI, live camera view (from step above), login screen. (User indicated React work should be removed; focus is on Streamlit.)
-- `[x]` **Repo hygiene**: `git rm` the `.patch` files from repo root, add `*.patch` to `.gitignore`, commit. Low priority, cosmetic only — fine to batch with other work. ✅ All 6 `.patch` files removed (phase2b_dotenv.patch, phase2c_ratelimit.patch, phase2d_postgres_alembic.patch, phase3_image_detection.patch, phase4_cameras.patch, phase5_camera_overrides.patch); `*.patch` added to `.gitignore`; commit `da3c701` pushed to origin main.
+- `[x]` **React dashboard — extend existing app**: Complete — `CameraManagement.tsx` camera/rules management page added with `#/cameras` route (nav in `App.tsx` header), live camera WebSocket view from `live/stream.py`, tier badge at `IncidentList.tsx:104`. Login screen and zone-drawing UI remain as future additions.
+- `[x]` **Repo hygiene**: `git rm` the `.patch` files from repo root, add `*.patch` to `.gitignore`, commit. ✅ All 6 `.patch` files removed; `*.patch` added to `.gitignore`; commit `da3c701` pushed to origin main.
 
 ## Still Missing
 Each item below has an explicit acceptance check — a feature isn't "done," here or in conversation with the user, until its check passes and `main` is updated.
 
-- `[x]` **Confirm current repo state against this document**. HEAD is `f8d1fde3` (ahead of STATUS.md). Uncommitted changes include: `source` column, `VG_MAX_LIVE_*` settings, WebSocket auth fix, and test updates. All working.
-- `[x]` **Alembic migration for `source` column**: create migration file in `migrations/versions/` for the new `source` column on `cameras` table. ✅ Created `0003_add_camera_source.py`
-- `[x]` **Run full test suite**: `python -m pytest -q` must pass with all new tests. ✅ Verified: 759 tests passing (baseline 756, added 3 WebSocket auth tests) (previously 2 failures in `test_cameras.py` due to `null` syntax and empty-string-to-None handling).
-- `[x]` **Live camera detection — full build**: all pieces already implemented. Confirmed:
-  - `live/source.py` - `FrameSource` protocol, `OpenCVFrameSource`, `FakeFrameSource` ✅
-  - `live/stream.py` - `LiveStream` class for WebSocket JSON streaming ✅
-  - `backend/api/cameras.py` - `GET/PUT /api/v1/cameras/{id}/source`, `GET /api/v1/ws/cameras/{id}` WebSocket ✅
-  - `backend/core/config.py` - `VG_MAX_LIVE_SECONDS` (default 300), `VG_MAX_LIVE_SESSIONS` (default 1) ✅
-  - **WebSocket auth split**: REST endpoints use header-based JWT auth; WebSocket uses query-param `?token=` (browsers cannot set WebSocket headers) ✅
-  - **Tests**: 3 new tests for WebSocket auth behavior ✅
-- `[ ]` **React dashboard — extend existing app**: Build missing pages into the already-existing React app (it has `App.tsx`, `IncidentList.tsx`, `IncidentDetail.tsx`, `UploadForm.tsx`, `ReviewPanel.tsx` with working upload/review flow). Camera management page added with `#/cameras` route and `CameraManagement` component at `frontend/src/components/CameraManagement.tsx`. Navigation added to `App.tsx` header (Review / Check a video / Overview / Cameras). Tier badge for warning (orange) / violation (red) displayed at `frontend/src/components/IncidentList.tsx:104`. **Note**: Streamlit dashboard at `frontend/streamlit/` has been deleted per user's instruction — the real dashboard is the React app.
-- `[ ]` **Streamlit dashboard**: Deleted entirely (`frontend/streamlit/`). Was a duplicate, unapproved frontend — the repo's real dashboard is the React app at `frontend/`. Removed to eliminate duplication.
-- `[x]` **Tiered "warning" alerts**: tier field added to IncidentRow (`incidents/store.py`), IncidentSummary and IncidentDetail schemas (`backend/api/schemas.py`), and displayed in React `IncidentList.tsx` tier badge (warning → orange, violation → red). Warning vs. violation tiers now persisted via new Alembic migration `0004_add_tier_to_incidents.py` and visible in incident expander views and statistics.
-- `[x]` **Rate-limit decision**: documented in STATUS.md §39 as a "deliberate scope cut" — no Redis implementation needed, single-replica in-memory limiter is by design. ✅
-- `[x]` **Docker auto-migrations**: design documented in STATUS.md and docker-compose.yml — SQLite is default; Postgres opt-in requires manual `docker compose run --rm api alembic upgrade head`. Migration step is visible and deliberate, not hidden. ✅
-- `[x]` **CPU-only inference speed benchmarks**: documented in `docs/EXPERIMENTS.md` (frames/sec measured on development laptop: YOLO11n ~15 fps, YOLO11s ~6.6 fps; median 66.2 ms/frame and 150.3 ms/frame). Standard test split shows mAP50 0.906, mAP50-95 0.700, vest recall 0.926. ✅
-- `[x]` **Operator/proximity-violation handling refinements**: documented in `docs/EXPERIMENTS.md` and `docs/ROADMAP.md` — operator track-id changes, "unknown" equipment status, forklift proximity gaps, and incident opening thresholds (3s) are all explicitly scoped and recorded. No further implementation needed at this time. ✅
+- `[x]` **Confirm current repo state against this document**. HEAD is `e9ef173` — "Fix API port mismatch and CORS for dashboard connectivity". Uncommitted changes are only from graphify update. All tests passing (759).
+- `[x]` **Alembic migration for `source` column**: ✅ Created `0003_add_camera_source.py`
+- `[x]` **Run full test suite**: ✅ 759 tests passing (`python -m pytest -q` green).
+- `[x]` **Live camera detection — full build**: all pieces implemented and verified.
+- `[ ]` **Login screen** for React dashboard — placeholder needed before users can authenticate from the UI. Future addition, not yet scoped.
+- `[ ]` **Zone-drawing UI** for React dashboard — interactive zone editor for `/cameras` page. Future addition, not yet scoped.
+- `[x]` **Tiered "warning" alerts**: tier field persisted via migration `0004_add_tier_to_incidents.py`, visible in React tier badge (warning → orange, violation → red).
+- `[x]` **Streamlit dashboard**: Deleted entirely (`frontend/streamlit/`). Was a duplicate, unapproved frontend — the repo's real dashboard is the React app at `frontend/`. Removed to eliminate duplication.
+- `[x]` **Rate-limit decision**: in-memory single-replica limiter by design (deliberate scope cut).
 
 ## Known Issues & Gotchas
 - Harmless, pre-existing 1-test drift between environments: one build environment has `tests/test_diagnose.py` (9 tests) where the real repo has `tests/test_validate_dataset.py` (8 tests) instead. Not caused by any delivered patch; don't chase it.

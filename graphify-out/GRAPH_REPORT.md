@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `57320dfc`
+- Built from commit: `e9ef1738`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -38,21 +38,21 @@
 4. `get_cameras()` - 14 edges
 5. `list_incidents()` - 13 edges
 6. `login()` - 12 edges
-7. `set_source()` - 10 edges
-8. `update_incident()` - 10 edges
-9. `CameraOut` - 10 edges
-10. `camera_out()` - 9 edges
+7. `CameraOut` - 10 edges
+8. `set_source()` - 10 edges
+9. `update_incident()` - 10 edges
+10. `IncidentNotFound` - 9 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `summary_from()` --uses--> `IncidentRecord`  [INFERRED]
-  backend/api/schemas.py → incidents/store.py
 - `detail_from()` --uses--> `IncidentRecord`  [INFERRED]
   backend/api/schemas.py → incidents/store.py
-- `get_store()` --uses--> `IncidentStore`  [INFERRED]
+- `summary_from()` --uses--> `IncidentRecord`  [INFERRED]
+  backend/api/schemas.py → incidents/store.py
+- `get_evidence()` --uses--> `IncidentNotFound`  [INFERRED]
   backend/api/routes.py → incidents/store.py
-- `health()` --uses--> `IncidentStore`  [INFERRED]
+- `get_incident()` --uses--> `IncidentNotFound`  [INFERRED]
   backend/api/routes.py → incidents/store.py
-- `list_incidents()` --uses--> `IncidentStore`  [INFERRED]
+- `update_incident()` --uses--> `IncidentNotFound`  [INFERRED]
   backend/api/routes.py → incidents/store.py
 
 ## Import Cycles
