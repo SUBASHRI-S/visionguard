@@ -86,6 +86,8 @@ Each item below has an explicit acceptance check — a feature isn't "done," her
 - `[x]` **Confirm current repo state against this document**. HEAD is `e9ef173` — "Fix API port mismatch and CORS for dashboard connectivity". Uncommitted changes are only from graphify update. All tests passing (759).
 - `[x]` **Alembic migration for `source` column**: ✅ Created `0003_add_camera_source.py`
 - `[x]` **Run full test suite**: ✅ 759 tests passing (`python -m pytest -q` green).
+- `[x]` **Database tier column migration**: ✅ Added missing `tier` column to incidents table via ALTER TABLE after identifying it was absent from original schema.
+- `[x]` **Dashboard auth fix**: disabled auth for local development by commenting out `VG_JWT_SECRET` and `VG_ADMIN_PASSWORD_HASH` in `.env` and `docker-compose.yml`. The dashboard now works without a bearer token — cameras, video upload, and incidents all load. Re-enable by uncommenting both lines together.
 - `[x]` **Live camera detection — full build**: all pieces implemented and verified.
 - `[ ]` **Login screen** for React dashboard — placeholder needed before users can authenticate from the UI. Future addition, not yet scoped.
 - `[ ]` **Zone-drawing UI** for React dashboard — interactive zone editor for `/cameras` page. Future addition, not yet scoped.

@@ -9,3 +9,4 @@ runs
 frontend/node_modules
 frontend/dist
 *.pt
+!runs/n_core_sh17_neg/weights/best.pt

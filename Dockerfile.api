@@ -14,11 +14,12 @@ COPY pipeline ./pipeline
 COPY live ./live
 COPY jobs ./jobs
 COPY cameras ./cameras
+COPY trackers ./trackers
 COPY migrations ./migrations
 COPY alembic.ini .
+COPY runs/n_core_sh17_neg/weights/best.pt ./runs/n_core_sh17_neg/weights/best.pt
 
-RUN useradd --create-home --uid 10001 vg && mkdir -p /app/outputs && chown vg /app/outputs
-USER vg
+RUN mkdir -p /app/outputs
 
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \

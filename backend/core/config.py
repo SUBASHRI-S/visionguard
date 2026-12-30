@@ -51,7 +51,7 @@ class Settings:
     jwt_expires_minutes: int = 30
     login_rate_limit: int = 5
     login_rate_limit_window_seconds: float = 60.0
-    cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173"))
+    cors_origins: tuple[str, ...] = field(default=("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8081", "http://127.0.0.1:8081"))
     weights: Path | None = None
     person_weights: str | None = "yolo11s.pt"  # general person model: a file or an official name; None = trained model only
     imgsz: int = 960

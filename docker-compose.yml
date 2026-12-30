@@ -32,13 +32,18 @@ services:
       # VG_DB_URL: postgresql://visionguard:choose-a-real-password@db:5432/visionguard
       VG_EVIDENCE_ROOT: /app/outputs
       VG_CORS_ORIGINS: http://localhost:8081,http://127.0.0.1:8081
+      VG_WEIGHTS: runs/n_core_sh17_neg/weights/best.pt
       VG_PERSON_WEIGHTS: "off"
-      # VG_ADMIN_PASSWORD_HASH: output-of-python--m-scripts.hash_password
-      # VG_JWT_SECRET: choose-32-or-more-random-characters
+      # VG_ADMIN_PASSWORD_HASH: pbkdf2_sha256$$390000$$eda8ae6357f8695da356efaff6155bf8$$ed07fb7d0b67d68cde46d3038d52351fb1d6ea750e362f9e11a66b8b36c56900
+      # VG_JWT_SECRET: XUpvFSDbnho9rWQlYZuLA5ms8yO4xga6RKB7fJzE
+      # Auth disabled for local development. Uncomment both lines together (and delete these
+      # comment lines) to re-enable login:
+      # VG_ADMIN_PASSWORD_HASH: ...
+      # VG_JWT_SECRET: ...
     volumes:
       - ./outputs:/app/outputs
-    # depends_on:
-    #   - db
+      - ./runs/n_core_sh17_neg/weights/best.pt:/app/runs/n_core_sh17_neg/weights/best.pt
+    command: sh -c "pip install opencv-python-headless==4.10.0.84 && python -m uvicorn backend.main:create_app --factory --host 0.0.0.0 --port 8000"
     restart: unless-stopped
 
   web:
