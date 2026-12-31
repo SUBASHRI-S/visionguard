@@ -6,6 +6,8 @@ WORKDIR /app
 
 COPY requirements-backend.txt .
 RUN pip install --no-cache-dir -r requirements-backend.txt
+COPY requirements-tracking.txt .
+RUN pip install --no-cache-dir -r requirements-tracking.txt
 
 COPY backend ./backend
 COPY incidents ./incidents
